@@ -1,0 +1,27 @@
+[package]
+name = "rdm-core"
+description = "Download engine of Rusty Downloader: segmented HTTP with dynamic splitting and resume, and HLS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio.workspace = true
+tokio-util.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
+percent-encoding.workspace = true
+httpdate.workspace = true
+bytes.workspace = true
+aes = "0.8"
+cbc = "0.1"
+hex = "0.4"
+
+[dev-dependencies]
+axum.workspace = true
+tempfile = "3"

@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rdm-core",
+    "crates/rdm-manager",
+    "crates/rdm-integration",
+    "crates/rusty-downloader",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/mehdilight/Rusty-Downloader"
+
+[workspace.dependencies]
+rdm-core = { path = "crates/rdm-core" }
+rdm-manager = { path = "crates/rdm-manager" }
+rdm-integration = { path = "crates/rdm-integration" }
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "net", "signal"] }
+tokio-util = "0.7"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2", "charset", "socks"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+percent-encoding = "2"
+httpdate = "1"
+dirs = "6"
+uuid = { version = "1", features = ["v4"] }
+glob = "0.3"
+axum = "0.8"
+bytes = "1"
+
+[profile.release]
+lto = "thin"
+strip = true
