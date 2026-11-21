@@ -906,6 +906,19 @@ dependencies = [
 [[package]]
 name = "rdm-integration"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "rdm-core",
+ "rdm-manager",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
 
 [[package]]
 name = "rdm-manager"

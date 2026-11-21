@@ -1,7 +1,21 @@
 [package]
 name = "rdm-integration"
+description = "Browser integration of Rusty Downloader: the local HTTP endpoint the XDM browser extension talks to"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+rdm-core.workspace = true
+rdm-manager.workspace = true
+tokio.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reqwest = { workspace = true, features = ["json"] }
+tempfile = "3"
