@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rusty Downloader
+Comment=Fast, resumable downloads
+Exec=rusty-downloader %U
+Icon=folder-download
+Terminal=false
+Categories=Network;FileTransfer;
+StartupWMClass=rusty-downloader

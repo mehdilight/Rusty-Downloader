@@ -24,3 +24,6 @@ open = "5"
 eframe = { version = "0.31.1", optional = true }
 egui_extras = { version = "0.31.1", optional = true, default-features = false, features = ["svg"] }
 rfd = { version = "0.15", optional = true, default-features = false, features = ["xdg-portal", "tokio"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Console"] }

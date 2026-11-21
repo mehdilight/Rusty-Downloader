@@ -1,0 +1,122 @@
+name: Release
+
+# Push a tag like `v0.1.0` to build installers for macOS, Windows and Linux and publish them as a
+# GitHub release. "Run workflow" on the Actions tab builds the same files without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  BIN: rusty-downloader
+
+jobs:
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-22.04 # older glibc, so the binary runs on more distributions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p rusty-downloader
+      - name: Package
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::7}"
+          DIR="rusty-downloader-${VERSION}-linux-x86_64"
+          mkdir -p "$DIR"
+          cp "target/release/$BIN" "$DIR/"
+          cp packaging/linux/rusty-downloader.desktop packaging/linux/install.sh README.md LICENSE "$DIR/"
+          tar czf "$DIR.tar.gz" "$DIR"
+          sha256sum "$DIR.tar.gz" > "$DIR.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: rusty-downloader-*-linux-x86_64.tar.gz*
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p rusty-downloader
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "dev-$($env:GITHUB_SHA.Substring(0,7))" }
+          $dir = "rusty-downloader-$version-windows-x86_64"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item "target/release/$env:BIN.exe", README.md, LICENSE $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          (Get-FileHash "$dir.zip" -Algorithm SHA256).Hash.ToLower() + "  $dir.zip" | Out-File -Encoding ascii "$dir.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: rusty-downloader-*-windows-x86_64.zip*
+
+  macos:
+    name: macOS universal
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build (Apple silicon and Intel)
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          cargo build --release --locked -p rusty-downloader --target aarch64-apple-darwin
+          cargo build --release --locked -p rusty-downloader --target x86_64-apple-darwin
+      - name: Bundle .app and .dmg
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || VERSION="0.0.0-dev"
+          APP="Rusty Downloader.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          lipo -create -output "$APP/Contents/MacOS/$BIN" \
+            "target/aarch64-apple-darwin/release/$BIN" "target/x86_64-apple-darwin/release/$BIN"
+          sed "s/__VERSION__/$VERSION/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
+          # Ad-hoc signature: required to run on Apple silicon. Not notarized.
+          codesign --force --deep --sign - "$APP"
+          NAME="rusty-downloader-${VERSION}-macos-universal"
+          mkdir dmg && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "Rusty Downloader" -srcfolder dmg -ov -format UDZO "$NAME.dmg"
+          shasum -a 256 "$NAME.dmg" > "$NAME.dmg.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: rusty-downloader-*-macos-universal.dmg*
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            ## Downloads
+            | Platform | File |
+            |---|---|
+            | macOS (Apple silicon + Intel) | `rusty-downloader-*-macos-universal.dmg` |
+            | Windows 10/11 x64 | `rusty-downloader-*-windows-x86_64.zip` |
+            | Linux x86_64 | `rusty-downloader-*-linux-x86_64.tar.gz` |
+
+            The macOS app is not notarized: on first launch, right-click it and choose **Open**
+            (or run `xattr -dr com.apple.quarantine "/Applications/Rusty Downloader.app"`).
+            Each file has a `.sha256` checksum next to it.

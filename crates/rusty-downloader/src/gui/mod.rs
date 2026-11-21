@@ -7,7 +7,6 @@ mod style;
 mod widgets;
 
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -1053,7 +1052,7 @@ fn reveal(d: &DownloadView) {
             .spawn()
             .map(|_| ()),
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        Some(path) => open::that_detached(path.parent().unwrap_or(Path::new("."))),
+        Some(path) => open::that_detached(path.parent().unwrap_or(std::path::Path::new("."))),
         None => {
             let _ = std::fs::create_dir_all(&d.folder);
             open::that_detached(&d.folder)

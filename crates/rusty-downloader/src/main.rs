@@ -1,5 +1,12 @@
 //! Rusty Downloader: a cross-platform download manager, ported from Xtreme Download Manager.
 
+// Release builds of the GUI open no console window on Windows; the terminal commands attach to the
+// console they were started from instead (see `attach_console`).
+#![cfg_attr(
+    all(windows, not(debug_assertions), feature = "gui"),
+    windows_subsystem = "windows"
+)]
+
 mod cli;
 #[cfg(feature = "gui")]
 mod gui;
@@ -36,7 +43,20 @@ enum Command {
     },
 }
 
+/// On Windows a GUI-subsystem program has no console; reuse the parent's, when there is one, so
+/// `get` and `daemon` print to the terminal that started them.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    // SAFETY: plain Win32 call; fails harmlessly when there is no parent console.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 fn main() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    attach_console();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
