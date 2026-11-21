@@ -20,9 +20,10 @@ A fast, cross-platform download manager written in Rust — a port of
 - **Queue** with a limit on simultaneous downloads, a global **speed limit**, retries with backoff,
   and adaptation to servers that limit connections.
 - **Categories** that pick the folder by file type, file name or site.
-- **Browser integration** compatible with the XDM extension for Chrome, Edge and Firefox
-  (local endpoint on `127.0.0.1:8597`): captured downloads, the video list in the popup, and
-  "download all links".
+- **Browser extension** for Chrome, Edge, Brave and Firefox ([`browser-extension/`](browser-extension)):
+  takes over downloads with the browser's cookies and headers, lists the videos a page plays,
+  and sends all file links on a page. The app's endpoint (`127.0.0.1:8597`) also speaks the XDM
+  extension's protocol.
 - HTTP, HTTPS and SOCKS5 **proxies**.
 - Light and dark appearance that follows the system.
 
@@ -35,6 +36,7 @@ Download the latest build from the [Releases](../../releases) page:
 | macOS 11+ (Apple silicon and Intel) | `…-macos-universal.dmg` — drag the app to Applications. It is not notarized: the first time, right-click it and choose **Open**. |
 | Windows 10/11 | `…-windows-x86_64.zip` — unzip and run `rusty-downloader.exe`. |
 | Linux x86_64 | `…-linux-x86_64.tar.gz` — unpack and run `./install.sh`, or run the binary directly. |
+| Browser extension | `rusty-downloader-chrome-….zip` and `rusty-downloader-firefox-….xpi` — see [browser-extension/README.md](browser-extension/README.md#install). |
 
 ## Command line
 
@@ -67,6 +69,7 @@ cargo build --release
 | `rdm-manager` | The download list, queue, categories and settings, persisted as JSON. |
 | `rdm-integration` | The local HTTP endpoint for the browser extension. |
 | `rusty-downloader` | The app: CLI, daemon and the egui GUI. |
+| `browser-extension/` | The Chrome and Firefox extension (one source tree, Manifest V3). |
 
 Compared with XDM, the splitting rules live in a pure, unit-tested `SegmentPlan` instead of inside
 the downloader class; the manager is observed through snapshots and events instead of UI callbacks;

@@ -138,8 +138,21 @@ impl MediaTracker {
         };
         let title = msg.tab_title.clone().unwrap_or_else(|| "video".into());
         let mut items = self.items.lock().unwrap();
-        if items.iter().any(|m| m.request.url == url) {
-            return false;
+        if let Some(existing) = items.iter_mut().find(|m| m.request.url == url) {
+            // Seen before. If it now plays in another tab (a reload in a new tab, or a browser
+            // restart that never cleared the old one), it belongs to that tab from now on.
+            if existing.tab_id == msg.tab_id {
+                return false;
+            }
+            existing.tab_id = msg.tab_id.clone();
+            existing.request = request;
+            let ext = std::path::Path::new(&existing.name)
+                .extension()
+                .map(|e| e.to_string_lossy().into_owned());
+            existing.name = media_name(&title, ext.as_deref());
+            drop(items);
+            self.bump();
+            return true;
         }
 
         let (kind, name, info) = if is_hls {

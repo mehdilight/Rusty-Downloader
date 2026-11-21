@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Rusty Downloader</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img class="app-icon" src="icons/icon48.png" alt="">
+    <div class="title">
+      <div class="name">Rusty Downloader</div>
+      <div class="status" id="status"><span class="dot"></span><span id="status-text">Connecting…</span></div>
+    </div>
+    <label class="switch" title="Send downloads to Rusty Downloader">
+      <input type="checkbox" id="enabled">
+      <span class="track"><span class="thumb"></span></span>
+    </label>
+  </header>
+
+  <section id="offline" class="notice" hidden>
+    <p><strong>Rusty Downloader isn’t running.</strong></p>
+    <p>Start the app; downloads go back to the browser until it is open.</p>
+  </section>
+
+  <section id="media-section">
+    <h2>Media on This Page</h2>
+    <ul id="media" class="list"></ul>
+    <p id="media-empty" class="empty">Play a video or song on the page and it shows up here.</p>
+  </section>
+
+  <footer>
+    <button id="grab" class="row-button">
+      <span class="icon" style="--icon: url(icons/ui/link.svg)"></span>
+      <span>Download Files Linked on This Page…</span>
+    </button>
+    <button id="open" class="row-button">
+      <span class="icon" style="--icon: url(icons/ui/external_link.svg)"></span>
+      <span>Open Rusty Downloader</span>
+    </button>
+    <p id="message" class="message" hidden></p>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

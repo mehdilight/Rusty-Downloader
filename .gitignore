@@ -1,3 +1,4 @@
 /target
 *.part
 *.state.json
+/browser-extension/dist

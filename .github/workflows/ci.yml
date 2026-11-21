@@ -30,3 +30,16 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+
+  extension:
+    name: Browser extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: browser-extension/build.sh
+      - name: Lint the Firefox build (addons.mozilla.org rules)
+        run: npx --yes web-ext@8 lint --source-dir browser-extension/dist/firefox

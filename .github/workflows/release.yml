@@ -105,10 +105,33 @@ jobs:
           name: macos
           path: rusty-downloader-*-macos-universal.dmg*
 
+  extension:
+    name: Browser extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Chrome and Firefox packages
+        run: |
+          VERSION="${VERSION#v}"
+          browser-extension/build.sh ${VERSION:+"$VERSION"}
+          cd browser-extension/dist
+          for f in *.zip *.xpi; do sha256sum "$f" > "$f.sha256"; done
+      - name: Lint the Firefox build
+        run: npx --yes web-ext@8 lint --source-dir browser-extension/dist/firefox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension
+          path: |
+            browser-extension/dist/*.zip*
+            browser-extension/dist/*.xpi*
+
   release:
     name: Publish release
     if: github.ref_type == 'tag' || inputs.version != ''
-    needs: [linux, windows, macos]
+    needs: [linux, windows, macos, extension]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -135,6 +158,8 @@ jobs:
             | macOS (Apple silicon + Intel) | `rusty-downloader-*-macos-universal.dmg` |
             | Windows 10/11 x64 | `rusty-downloader-*-windows-x86_64.zip` |
             | Linux x86_64 | `rusty-downloader-*-linux-x86_64.tar.gz` |
+            | Browser extension: Chrome, Edge, Brave | `rusty-downloader-chrome-*.zip` (unzip, then *Load unpacked* in `chrome://extensions`) |
+            | Browser extension: Firefox | `rusty-downloader-firefox-*.xpi` |
 
             The macOS app is not notarized: on first launch, right-click it and choose **Open**
             (or run `xattr -dr com.apple.quarantine "/Applications/Rusty Downloader.app"`).
