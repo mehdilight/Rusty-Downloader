@@ -17,7 +17,7 @@ repository = "https://github.com/mehdilight/Rusty-Downloader"
 rdm-core = { path = "crates/rdm-core" }
 rdm-manager = { path = "crates/rdm-manager" }
 rdm-integration = { path = "crates/rdm-integration" }
-tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "net", "signal"] }
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "net", "signal", "process"] }
 tokio-util = "0.7"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2", "charset", "socks"] }
 futures-util = "0.3"

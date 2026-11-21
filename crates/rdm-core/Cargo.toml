@@ -19,9 +19,10 @@ percent-encoding.workspace = true
 httpdate.workspace = true
 bytes.workspace = true
 aes = "0.8"
-cbc = "0.1"
+cbc = { version = "0.1", features = ["alloc"] }
 hex = "0.4"
 
 [dev-dependencies]
 axum.workspace = true
 tempfile = "3"
+cbc = { version = "0.1", features = ["alloc"] }
