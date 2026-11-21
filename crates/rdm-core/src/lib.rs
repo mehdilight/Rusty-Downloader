@@ -18,6 +18,8 @@ pub mod request;
 pub mod util;
 
 pub use client::{build_client, ClientOptions};
+pub use reqwest;
+pub use tokio_util::sync::CancellationToken;
 pub use error::DownloadError;
 pub use limiter::SpeedLimiter;
 pub use progress::{DownloadStatus, Progress, SegmentProgress};

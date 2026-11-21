@@ -1,7 +1,23 @@
 [package]
 name = "rdm-manager"
+description = "Download manager of Rusty Downloader: queue, persistence, categories and settings"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+rdm-core.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+dirs.workspace = true
+uuid.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tempfile = "3"
+futures-util.workspace = true
