@@ -1,11 +1,18 @@
 name: Release
 
-# Push a tag like `v0.1.0` to build installers for macOS, Windows and Linux and publish them as a
-# GitHub release. "Run workflow" on the Actions tab builds the same files without publishing.
+# Builds installers for macOS, Windows and Linux and publishes them as a GitHub release, either
+# when a tag like `v0.1.0` is pushed, or from "Run workflow" on the Actions tab with a version
+# (the tag is then created on the commit the workflow ran on). Leave the version empty to only
+# build the files (as workflow artifacts) without publishing.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 0.1.0 (empty: build only)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -13,6 +20,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   BIN: rusty-downloader
+  # The version being released: from the pushed tag, or the "Run workflow" input; empty for a
+  # build-only run.
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
 
 jobs:
   linux:
@@ -25,8 +35,8 @@ jobs:
       - run: cargo build --release --locked -p rusty-downloader
       - name: Package
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::7}"
+          VERSION="${VERSION#v}"
+          [ -n "$VERSION" ] || VERSION="dev-${GITHUB_SHA::7}"
           DIR="rusty-downloader-${VERSION}-linux-x86_64"
           mkdir -p "$DIR"
           cp "target/release/$BIN" "$DIR/"
@@ -49,7 +59,7 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "dev-$($env:GITHUB_SHA.Substring(0,7))" }
+          $version = if ($env:VERSION) { $env:VERSION.TrimStart('v') } else { "dev-$($env:GITHUB_SHA.Substring(0,7))" }
           $dir = "rusty-downloader-$version-windows-x86_64"
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item "target/release/$env:BIN.exe", README.md, LICENSE $dir
@@ -77,8 +87,8 @@ jobs:
           cargo build --release --locked -p rusty-downloader --target x86_64-apple-darwin
       - name: Bundle .app and .dmg
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          [ "$GITHUB_REF_TYPE" = tag ] || VERSION="0.0.0-dev"
+          VERSION="${VERSION#v}"
+          [ -n "$VERSION" ] || VERSION="0.0.0-dev"
           APP="Rusty Downloader.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           lipo -create -output "$APP/Contents/MacOS/$BIN" \
@@ -97,7 +107,7 @@ jobs:
 
   release:
     name: Publish release
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.version != ''
     needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     steps:
@@ -105,8 +115,17 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Tag name
+        id: tag
+        run: |
+          V="${VERSION#v}"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          echo "name=Rusty Downloader $V" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: ${{ steps.tag.outputs.name }}
+          target_commitish: ${{ github.sha }}
           files: dist/*
           generate_release_notes: true
           body: |

@@ -74,7 +74,7 @@ and the browser endpoint hands captures to the app over a channel instead of cal
 
 ## Releases
 
-Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds the macOS `.dmg`
+Pushing a tag such as `v0.1.0` (or "Run workflow" on the Release workflow with a version) runs `.github/workflows/release.yml`, which builds the macOS `.dmg`
 (universal), the Windows `.zip` and the Linux `.tar.gz`, and publishes them as a GitHub release.
 
 ## License
