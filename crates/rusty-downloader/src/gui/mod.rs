@@ -736,21 +736,13 @@ impl App {
         // File-type tile.
         let tile =
             Rect::from_center_size(pos2(rect.left() + 30.0, rect.center().y), vec2(34.0, 34.0));
-        let tint = self.category_color(d).unwrap_or(p.accent);
-        let tile_tint = if d.status == Status::Failed {
-            p.red
-        } else {
-            tint
-        };
-        painter.rect_filled(
-            tile,
-            8.0,
-            tile_tint.gamma_multiply(if p.dark { 0.35 } else { 0.16 }),
-        );
+        // One neutral tile for every file type, like Finder's list view; only a failure is
+        // colored, because it is a status the user has to act on.
+        painter.rect_filled(tile, 8.0, p.field);
         let (glyph, tint) = if d.status == Status::Failed {
             (Icon::Warning, p.red)
         } else {
-            (icons::for_file(&d.file_name), tint)
+            (icons::for_file(&d.file_name), p.secondary)
         };
         icons::paint(ui, tile.shrink(9.0), glyph, tint);
 
@@ -888,21 +880,6 @@ impl App {
             }
             RowAction::Reveal => reveal(d),
         }
-    }
-
-    fn category_color(&self, d: &DownloadView) -> Option<Color32> {
-        let id = d.category.as_ref()?;
-        let rgb = self
-            .settings
-            .categories
-            .iter()
-            .find(|c| &c.id == id)?
-            .color?;
-        Some(Color32::from_rgb(
-            (rgb >> 16) as u8,
-            (rgb >> 8) as u8,
-            rgb as u8,
-        ))
     }
 }
 
