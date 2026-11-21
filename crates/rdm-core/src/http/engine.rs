@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use reqwest::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, LAST_MODIFIED, RANGE};
+use reqwest::header::{
+    CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, LAST_MODIFIED, RANGE,
+};
 use reqwest::{Response, StatusCode};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -37,7 +39,11 @@ pub struct HttpOptions {
 
 impl Default for HttpOptions {
     fn default() -> Self {
-        Self { max_segments: 8, max_retries: 10, limiters: Vec::new() }
+        Self {
+            max_segments: 8,
+            max_retries: 10,
+            limiters: Vec::new(),
+        }
     }
 }
 
@@ -162,27 +168,39 @@ impl HttpDownload {
             .await?;
         let status = response.status();
         let headers = response.headers();
-        let header = |name| headers.get(name).and_then(|v: &reqwest::header::HeaderValue| v.to_str().ok());
+        let header = |name| {
+            headers
+                .get(name)
+                .and_then(|v: &reqwest::header::HeaderValue| v.to_str().ok())
+        };
         let (total, resumable) = match status {
             StatusCode::PARTIAL_CONTENT => {
                 let range = header(CONTENT_RANGE).and_then(parse_content_range);
                 match range {
                     Some((0, _, total)) => (total, total.is_some()),
-                    _ => return Err(DownloadError::InvalidResponse("unexpected Content-Range".into())),
+                    _ => {
+                        return Err(DownloadError::InvalidResponse(
+                            "unexpected Content-Range".into(),
+                        ))
+                    }
                 }
             }
             StatusCode::OK => (header(CONTENT_LENGTH).and_then(|v| v.parse().ok()), false),
             s => return Err(status_error(s.as_u16())),
         };
         let content_type = header(CONTENT_TYPE).map(str::to_string);
-        let file_name = self.file_name.clone().map(|n| util::sanitize_file_name(&n)).unwrap_or_else(|| {
-            util::resolve_file_name(
-                header(CONTENT_DISPOSITION),
-                response.url().as_str(),
-                &self.request.url,
-                content_type.as_deref(),
-            )
-        });
+        let file_name = self
+            .file_name
+            .clone()
+            .map(|n| util::sanitize_file_name(&n))
+            .unwrap_or_else(|| {
+                util::resolve_file_name(
+                    header(CONTENT_DISPOSITION),
+                    response.url().as_str(),
+                    &self.request.url,
+                    content_type.as_deref(),
+                )
+            });
         let validator = header(LAST_MODIFIED).map(str::to_string);
         let plan = SegmentPlan::new(total, resumable);
         tracing::info!(id = %self.id, ?total, resumable, %file_name, "probed");
@@ -292,7 +310,10 @@ impl Coordinator<'_> {
                 Ok(())
             }
             Err(WorkerError::RangeRefused) => {
-                tracing::warn!(segment = done.segment, "server refused a range request; no more splitting");
+                tracing::warn!(
+                    segment = done.segment,
+                    "server refused a range request; no more splitting"
+                );
                 if plan.merge_into_previous(done.segment) {
                     Ok(())
                 } else {
@@ -303,8 +324,10 @@ impl Coordinator<'_> {
                 let others_running = plan.running() > 1;
                 // A refusal while other connections are fine: the server limits connections per
                 // client. Wait and use one connection less, as XDM does.
-                let limited = matches!(e, DownloadError::LinkExpired(_) | DownloadError::HttpStatus(429 | 503))
-                    && others_running;
+                let limited = matches!(
+                    e,
+                    DownloadError::LinkExpired(_) | DownloadError::HttpStatus(429 | 503)
+                ) && others_running;
                 if limited {
                     self.connection_limit = plan.running().saturating_sub(1).max(1);
                     tracing::info!(limit = self.connection_limit, "server limits connections");
@@ -344,7 +367,9 @@ impl Coordinator<'_> {
         }
         if split {
             while free > 0 {
-                let Some(id) = plan.split_largest() else { break };
+                let Some(id) = plan.split_largest() else {
+                    break;
+                };
                 plan.begin(id);
                 start.push(id);
                 free -= 1;
@@ -360,7 +385,8 @@ impl Coordinator<'_> {
     fn spawn(&mut self, id: u64, response: Option<Response>) {
         let shared = self.shared.clone();
         let cancel = self.cancel.clone();
-        self.workers.spawn(worker::run(shared, id, response, cancel));
+        self.workers
+            .spawn(worker::run(shared, id, response, cancel));
     }
 
     fn publish(&self, progress: &watch::Sender<Progress>, meter: &mut SpeedMeter) {
@@ -394,7 +420,10 @@ impl Coordinator<'_> {
         }
     }
 
-    async fn complete(&mut self, progress: &watch::Sender<Progress>) -> Result<Outcome, DownloadError> {
+    async fn complete(
+        &mut self,
+        progress: &watch::Sender<Progress>,
+    ) -> Result<Outcome, DownloadError> {
         self.cancel.cancel();
         while self.workers.join_next().await.is_some() {}
         progress.send_modify(|p| p.status = DownloadStatus::Assembling);
@@ -404,7 +433,10 @@ impl Coordinator<'_> {
         };
         let part = self.download.part_path();
         {
-            let file = tokio::fs::OpenOptions::new().write(true).open(&part).await?;
+            let file = tokio::fs::OpenOptions::new()
+                .write(true)
+                .open(&part)
+                .await?;
             // An unknown size was never reserved; a known one must not have grown.
             file.set_len(size).await?;
             file.sync_all().await?;

@@ -31,7 +31,10 @@ use crate::messages::*;
 #[derive(Debug, Clone)]
 pub enum Capture {
     /// The browser intercepted a file download.
-    Download { download: NewDownload, size: Option<u64> },
+    Download {
+        download: NewDownload,
+        size: Option<u64>,
+    },
     /// The user picked a captured video in the extension popup.
     Video(NewDownload),
     /// "Download all" links of a page.
@@ -40,8 +43,24 @@ pub enum Capture {
     Show(Vec<String>),
 }
 
-const STATE_CHANGING: &[&str] = &["/download", "/media", "/vid", "/batch", "/clear", "/clear-tab", "/tab-update", "/show", "/poll", "/preview"];
-const EXTENSION_ORIGINS: &[&str] = &["chrome-extension://", "moz-extension://", "extension://", "safari-web-extension://"];
+const STATE_CHANGING: &[&str] = &[
+    "/download",
+    "/media",
+    "/vid",
+    "/batch",
+    "/clear",
+    "/clear-tab",
+    "/tab-update",
+    "/show",
+    "/poll",
+    "/preview",
+];
+const EXTENSION_ORIGINS: &[&str] = &[
+    "chrome-extension://",
+    "moz-extension://",
+    "extension://",
+    "safari-web-extension://",
+];
 const POLL_TIMEOUT: Duration = Duration::from_secs(25);
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
@@ -108,7 +127,11 @@ impl IntegrationServer {
 
 /// Asks a running instance on `port` to show its window. True when one answered.
 pub async fn signal_running_instance(port: u16, args: Vec<String>) -> bool {
-    let Ok(client) = rdm_core::reqwest::Client::builder().timeout(Duration::from_secs(3)).no_proxy().build() else {
+    let Ok(client) = rdm_core::reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .no_proxy()
+        .build()
+    else {
         return false;
     };
     let body = serde_json::json!({ "args": args }).to_string();
@@ -125,8 +148,14 @@ pub async fn signal_running_instance(port: u16, args: Vec<String>) -> bool {
 /// the server through DNS rebinding (Host check) or a cross-site form (Origin and method checks).
 async fn filter(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let headers = request.headers();
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    let allowed = [format!("127.0.0.1:{}", state.port), format!("localhost:{}", state.port)];
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let allowed = [
+        format!("127.0.0.1:{}", state.port),
+        format!("localhost:{}", state.port),
+    ];
     if !allowed.iter().any(|a| a.eq_ignore_ascii_case(host)) {
         return (StatusCode::FORBIDDEN, "Forbidden").into_response();
     }
@@ -161,7 +190,12 @@ fn config(state: &AppState) -> ConfigDto {
         file_exts: s.capture_extensions.clone(),
         blocked_hosts: s.blocked_hosts.clone(),
         request_file_exts: request_exts,
-        media_types: vec!["audio/".into(), "video/".into(), "mpeg".into(), "dash".into()],
+        media_types: vec![
+            "audio/".into(),
+            "video/".into(),
+            "mpeg".into(),
+            "dash".into(),
+        ],
         matching_hosts: Vec::new(),
         video_list: state.media.video_list(),
         version: state.media.version(),
@@ -171,7 +205,14 @@ fn config(state: &AppState) -> ConfigDto {
 }
 
 fn sync_response(state: &AppState) -> Response {
-    ([(header::CACHE_CONTROL, "max-age=0, no-cache, must-revalidate")], Json(config(state))).into_response()
+    (
+        [(
+            header::CACHE_CONTROL,
+            "max-age=0, no-cache, must-revalidate",
+        )],
+        Json(config(state)),
+    )
+        .into_response()
 }
 
 async fn sync(State(state): State<AppState>) -> Response {
@@ -199,12 +240,19 @@ fn request_of(msg: &ExtensionMessage, url: String) -> DownloadRequest {
 
 async fn download(State(state): State<AppState>, body: Bytes) -> Response {
     let msg: ExtensionMessage = decode(&body);
-    if let Some(url) = msg.url.clone().filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+    if let Some(url) = msg
+        .url
+        .clone()
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+    {
         let name = msg
             .filename
             .clone()
             .or_else(|| msg.file.clone())
-            .or_else(|| msg.response_header("content-disposition").and_then(|d| rdm_core::util::file_name_from_disposition(&d)))
+            .or_else(|| {
+                msg.response_header("content-disposition")
+                    .and_then(|d| rdm_core::util::file_name_from_disposition(&d))
+            })
             .map(|n| rdm_core::util::sanitize_file_name(&n));
         let size = msg.file_size.filter(|s| *s > 0).map(|s| s as u64);
         let download = NewDownload {
@@ -224,7 +272,9 @@ async fn batch(State(state): State<AppState>, body: Bytes) -> Response {
     let mut downloads = Vec::new();
     for group in &msg.groups {
         for item in &group.items {
-            if !(item.url.starts_with("http://") || item.url.starts_with("https://")) || !seen.insert(item.url.clone()) {
+            if !(item.url.starts_with("http://") || item.url.starts_with("https://"))
+                || !seen.insert(item.url.clone())
+            {
                 continue;
             }
             downloads.push(NewDownload {
@@ -253,7 +303,9 @@ async fn batch(State(state): State<AppState>, body: Bytes) -> Response {
 
 async fn media(State(state): State<AppState>, body: Bytes) -> Response {
     let msg: ExtensionMessage = decode(&body);
-    state.media.on_media(&msg, &state.manager.settings().blocked_hosts);
+    state
+        .media
+        .on_media(&msg, &state.manager.settings().blocked_hosts);
     sync_response(&state)
 }
 
@@ -262,7 +314,9 @@ async fn video(State(state): State<AppState>, body: Bytes) -> Response {
     if let Some(item) = msg.vid().and_then(|id| state.media.get(&id)) {
         let file_name = match item.kind {
             // The HLS downloader picks the extension from the output.
-            DownloadKind::Hls { .. } => std::path::Path::new(&item.name).file_stem().map(|s| s.to_string_lossy().into_owned()),
+            DownloadKind::Hls { .. } => std::path::Path::new(&item.name)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned()),
             DownloadKind::Http => Some(item.name.clone()),
         };
         let _ = state.captures.send(Capture::Video(NewDownload {

@@ -62,11 +62,19 @@ pub(super) async fn run(
         r = download(&shared, id, response) => r,
         _ = cancel.cancelled() => Err(WorkerError::Cancelled),
     };
-    WorkerResult { segment: id, result }
+    WorkerResult {
+        segment: id,
+        result,
+    }
 }
 
 async fn download(shared: &Shared, id: u64, response: Option<Response>) -> Result<(), WorkerError> {
-    let (start, end) = shared.plan.lock().unwrap().range(id).ok_or(WorkerError::Cancelled)?;
+    let (start, end) = shared
+        .plan
+        .lock()
+        .unwrap()
+        .range(id)
+        .ok_or(WorkerError::Cancelled)?;
     if end == Some(start) {
         return Ok(());
     }
@@ -75,12 +83,18 @@ async fn download(shared: &Shared, id: u64, response: Option<Response>) -> Resul
         None => connect(shared, start, end).await?,
     };
 
-    let mut file = tokio::fs::OpenOptions::new().write(true).open(&shared.part_path).await?;
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .open(&shared.part_path)
+        .await?;
     file.seek(std::io::SeekFrom::Start(start)).await?;
     let mut buf: Vec<u8> = Vec::with_capacity(WRITE_BLOCK);
 
     loop {
-        let chunk = response.chunk().await.map_err(|e| WorkerError::Failed(e.into()))?;
+        let chunk = response
+            .chunk()
+            .await
+            .map_err(|e| WorkerError::Failed(e.into()))?;
         let Some(chunk) = chunk else {
             flush(shared, id, &mut file, &mut buf).await?;
             let plan = shared.plan.lock().unwrap();
@@ -88,7 +102,10 @@ async fn download(shared: &Shared, id: u64, response: Option<Response>) -> Resul
                 // Unknown size: the end of the stream is the end of the file.
                 None => Ok(()),
                 Some(0) => Ok(()),
-                Some(_) => Err(DownloadError::Network("connection closed before the segment ended".into()).into()),
+                Some(_) => Err(DownloadError::Network(
+                    "connection closed before the segment ended".into(),
+                )
+                .into()),
             };
         };
         for limiter in &shared.limiters {
@@ -106,7 +123,12 @@ async fn download(shared: &Shared, id: u64, response: Option<Response>) -> Resul
     }
 }
 
-async fn flush(shared: &Shared, id: u64, file: &mut tokio::fs::File, buf: &mut Vec<u8>) -> Result<(), WorkerError> {
+async fn flush(
+    shared: &Shared,
+    id: u64,
+    file: &mut tokio::fs::File,
+    buf: &mut Vec<u8>,
+) -> Result<(), WorkerError> {
     if buf.is_empty() {
         return Ok(());
     }
@@ -128,7 +150,10 @@ async fn connect(shared: &Shared, start: u64, end: Option<u64>) -> Result<Respon
     if let Some(v) = &shared.validator {
         req = req.header(IF_RANGE, v);
     }
-    let response = req.send().await.map_err(|e| WorkerError::Failed(e.into()))?;
+    let response = req
+        .send()
+        .await
+        .map_err(|e| WorkerError::Failed(e.into()))?;
     match response.status() {
         StatusCode::PARTIAL_CONTENT => {
             let first = response
@@ -138,7 +163,10 @@ async fn connect(shared: &Shared, start: u64, end: Option<u64>) -> Result<Respon
                 .and_then(parse_content_range)
                 .map(|r| r.0);
             if first != Some(start) {
-                return Err(DownloadError::InvalidResponse("Content-Range does not match the request".into()).into());
+                return Err(DownloadError::InvalidResponse(
+                    "Content-Range does not match the request".into(),
+                )
+                .into());
             }
             Ok(response)
         }
@@ -166,7 +194,10 @@ mod tests {
 
     #[test]
     fn content_range() {
-        assert_eq!(parse_content_range("bytes 0-99/1000"), Some((0, 99, Some(1000))));
+        assert_eq!(
+            parse_content_range("bytes 0-99/1000"),
+            Some((0, 99, Some(1000)))
+        );
         assert_eq!(parse_content_range("bytes 5-9/*"), Some((5, 9, None)));
         assert_eq!(parse_content_range("items 1-2/3"), None);
     }

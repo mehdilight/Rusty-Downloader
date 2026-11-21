@@ -93,10 +93,16 @@ pub struct Key {
 
 /// Parses `text`, fetched from `base`.
 pub fn parse(text: &str, base: &str) -> Result<Playlist, DownloadError> {
-    let base = Url::parse(base).map_err(|e| DownloadError::InvalidResponse(format!("bad playlist URL: {e}")))?;
-    let mut lines = text.lines().map(|l| l.trim().trim_start_matches('\u{feff}')).filter(|l| !l.is_empty());
+    let base = Url::parse(base)
+        .map_err(|e| DownloadError::InvalidResponse(format!("bad playlist URL: {e}")))?;
+    let mut lines = text
+        .lines()
+        .map(|l| l.trim().trim_start_matches('\u{feff}'))
+        .filter(|l| !l.is_empty());
     if lines.next() != Some("#EXTM3U") {
-        return Err(DownloadError::InvalidResponse("not an HLS playlist (no #EXTM3U)".into()));
+        return Err(DownloadError::InvalidResponse(
+            "not an HLS playlist (no #EXTM3U)".into(),
+        ));
     }
     if text.contains("#EXT-X-STREAM-INF") {
         parse_master(lines, &base).map(Playlist::Master)
@@ -105,7 +111,10 @@ pub fn parse(text: &str, base: &str) -> Result<Playlist, DownloadError> {
     }
 }
 
-fn parse_master<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<MasterPlaylist, DownloadError> {
+fn parse_master<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    base: &Url,
+) -> Result<MasterPlaylist, DownloadError> {
     let mut master = MasterPlaylist::default();
     let mut pending: Option<HashMap<String, String>> = None;
     for line in lines {
@@ -138,12 +147,17 @@ fn parse_master<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<
         }
     }
     if master.variants.is_empty() {
-        return Err(DownloadError::InvalidResponse("master playlist has no variants".into()));
+        return Err(DownloadError::InvalidResponse(
+            "master playlist has no variants".into(),
+        ));
     }
     Ok(master)
 }
 
-fn parse_media<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<MediaPlaylist, DownloadError> {
+fn parse_media<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    base: &Url,
+) -> Result<MediaPlaylist, DownloadError> {
     let mut playlist = MediaPlaylist::default();
     let mut sequence = 0u64;
     let mut duration = 0.0;
@@ -154,7 +168,10 @@ fn parse_media<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<M
 
     for line in lines {
         if !line.starts_with('#') {
-            let segment_key = key.as_ref().map(|(url, iv)| Key { url: url.clone(), iv: iv.unwrap_or_else(|| sequence_iv(sequence)) });
+            let segment_key = key.as_ref().map(|(url, iv)| Key {
+                url: url.clone(),
+                iv: iv.unwrap_or_else(|| sequence_iv(sequence)),
+            });
             playlist.encrypted |= segment_key.is_some();
             playlist.segments.push(MediaSegment {
                 url: resolve(base, line),
@@ -168,7 +185,11 @@ fn parse_media<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<M
             duration = 0.0;
             sequence += 1;
         } else if let Some(v) = line.strip_prefix("#EXTINF:") {
-            duration = v.split(',').next().and_then(|d| d.trim().parse().ok()).unwrap_or(0.0);
+            duration = v
+                .split(',')
+                .next()
+                .and_then(|d| d.trim().parse().ok())
+                .unwrap_or(0.0);
         } else if let Some(v) = line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:") {
             sequence = v.trim().parse().unwrap_or(0);
         } else if let Some(v) = line.strip_prefix("#EXT-X-TARGETDURATION:") {
@@ -184,17 +205,29 @@ fn parse_media<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<M
             playlist.end_list = true;
         } else if let Some(v) = line.strip_prefix("#EXT-X-KEY:") {
             let a = parse_attributes(v);
-            let method = a.get("METHOD").map(|m| m.to_ascii_uppercase()).unwrap_or_default();
-            let format = a.get("KEYFORMAT").map(|f| f.to_ascii_lowercase()).unwrap_or_else(|| "identity".into());
+            let method = a
+                .get("METHOD")
+                .map(|m| m.to_ascii_uppercase())
+                .unwrap_or_default();
+            let format = a
+                .get("KEYFORMAT")
+                .map(|f| f.to_ascii_lowercase())
+                .unwrap_or_else(|| "identity".into());
             match method.as_str() {
                 "NONE" => key = None,
                 "AES-128" if format == "identity" => {
-                    let uri = a.get("URI").ok_or_else(|| DownloadError::InvalidResponse("AES-128 key without URI".into()))?;
+                    let uri = a.get("URI").ok_or_else(|| {
+                        DownloadError::InvalidResponse("AES-128 key without URI".into())
+                    })?;
                     let iv = a.get("IV").and_then(|iv| parse_iv(iv));
                     key = Some((resolve(base, uri), iv));
                 }
                 // SAMPLE-AES and DRM key systems need a decryption module this port does not have.
-                _ => return Err(DownloadError::Unsupported(format!("HLS encryption {method} ({format})"))),
+                _ => {
+                    return Err(DownloadError::Unsupported(format!(
+                        "HLS encryption {method} ({format})"
+                    )))
+                }
             }
         } else if let Some(v) = line.strip_prefix("#EXT-X-MAP:") {
             let a = parse_attributes(v);
@@ -203,7 +236,10 @@ fn parse_media<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<M
                     url: resolve(base, uri),
                     duration: 0.0,
                     byte_range: a.get("BYTERANGE").and_then(|r| parse_byte_range(r, 0)),
-                    key: key.as_ref().map(|(url, iv)| Key { url: url.clone(), iv: iv.unwrap_or_else(|| sequence_iv(sequence)) }),
+                    key: key.as_ref().map(|(url, iv)| Key {
+                        url: url.clone(),
+                        iv: iv.unwrap_or_else(|| sequence_iv(sequence)),
+                    }),
                     sequence,
                     discontinuity: false,
                 });
@@ -211,7 +247,9 @@ fn parse_media<'a>(lines: impl Iterator<Item = &'a str>, base: &Url) -> Result<M
         }
     }
     if playlist.segments.is_empty() {
-        return Err(DownloadError::InvalidResponse("playlist has no media segments".into()));
+        return Err(DownloadError::InvalidResponse(
+            "playlist has no media segments".into(),
+        ));
     }
     Ok(playlist)
 }
@@ -225,7 +263,10 @@ pub fn parse_attributes(s: &str) -> HashMap<String, String> {
     let mut quoted = false;
     let mut finish = |key: &mut String, value: &mut String| {
         if !key.trim().is_empty() {
-            map.insert(key.trim().to_ascii_uppercase(), value.trim().trim_matches('"').to_string());
+            map.insert(
+                key.trim().to_ascii_uppercase(),
+                value.trim().trim_matches('"').to_string(),
+            );
         }
         key.clear();
         value.clear();
@@ -272,11 +313,16 @@ fn sequence_iv(sequence: u64) -> [u8; 16] {
 }
 
 fn resolve(base: &Url, reference: &str) -> String {
-    let resolved = base.join(reference).map(|u| u.to_string()).unwrap_or_else(|_| reference.to_string());
+    let resolved = base
+        .join(reference)
+        .map(|u| u.to_string())
+        .unwrap_or_else(|_| reference.to_string());
     // Signed playlists often carry their token in the query only; pass it on to relative links
     // that have none, as XDM does.
     match (Url::parse(&resolved), base.query()) {
-        (Ok(mut u), Some(q)) if u.query().is_none() && !reference.contains("://") && u.host() == base.host() => {
+        (Ok(mut u), Some(q))
+            if u.query().is_none() && !reference.contains("://") && u.host() == base.host() =>
+        {
             u.set_query(Some(q));
             u.to_string()
         }
@@ -296,14 +342,22 @@ mod tests {
             low/index.m3u8\n\
             #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\n\
             https://cdn.example.com/high/index.m3u8\n";
-        let Playlist::Master(m) = parse(text, "https://example.com/v/master.m3u8").unwrap() else { panic!() };
+        let Playlist::Master(m) = parse(text, "https://example.com/v/master.m3u8").unwrap() else {
+            panic!()
+        };
         assert_eq!(m.variants.len(), 2);
         assert_eq!(m.variants[0].url, "https://example.com/v/low/index.m3u8");
         assert_eq!(m.variants[0].resolution, Some((640, 360)));
-        assert_eq!(m.variants[0].codecs.as_deref(), Some("avc1.4d401e,mp4a.40.2"));
+        assert_eq!(
+            m.variants[0].codecs.as_deref(),
+            Some("avc1.4d401e,mp4a.40.2")
+        );
         assert_eq!(m.variants[0].audio_group.as_deref(), Some("aud"));
         assert_eq!(m.variants[1].bandwidth, 5_000_000);
-        assert_eq!(m.renditions[0].url.as_deref(), Some("https://example.com/v/audio/en.m3u8"));
+        assert_eq!(
+            m.renditions[0].url.as_deref(),
+            Some("https://example.com/v/audio/en.m3u8")
+        );
         assert!(m.renditions[0].default);
     }
 
@@ -317,10 +371,16 @@ mod tests {
             #EXT-X-KEY:METHOD=AES-128,URI=\"key2.bin\",IV=0x0102\n\
             #EXT-X-DISCONTINUITY\n#EXTINF:4,\nlast.m4s\n\
             #EXT-X-KEY:METHOD=NONE\n#EXTINF:1,\nclear.m4s\n#EXT-X-ENDLIST\n";
-        let Playlist::Media(p) = parse(text, "https://example.com/v/index.m3u8?token=abc").unwrap() else { panic!() };
+        let Playlist::Media(p) = parse(text, "https://example.com/v/index.m3u8?token=abc").unwrap()
+        else {
+            panic!()
+        };
         assert!(p.end_list && p.encrypted);
         assert_eq!(p.segments.len(), 4);
-        assert_eq!(p.init.as_ref().unwrap().url, "https://example.com/v/init.mp4?token=abc");
+        assert_eq!(
+            p.init.as_ref().unwrap().url,
+            "https://example.com/v/init.mp4?token=abc"
+        );
         assert_eq!(p.segments[0].byte_range, Some((0, 1000)));
         assert_eq!(p.segments[1].byte_range, Some((1000, 500)));
         assert_eq!(p.segments[0].key.as_ref().unwrap().iv[15], 7);
@@ -336,7 +396,10 @@ mod tests {
     #[test]
     fn rejects_sample_aes_and_garbage() {
         let text = "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n#EXTINF:1,\na.ts\n";
-        assert!(matches!(parse(text, "https://e.com/a.m3u8"), Err(DownloadError::Unsupported(_))));
+        assert!(matches!(
+            parse(text, "https://e.com/a.m3u8"),
+            Err(DownloadError::Unsupported(_))
+        ));
         assert!(parse("<html>", "https://e.com/a.m3u8").is_err());
     }
 

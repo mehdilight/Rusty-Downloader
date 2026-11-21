@@ -27,7 +27,10 @@ impl SpeedLimiter {
     pub fn new(bytes_per_sec: u64) -> Self {
         Self {
             rate: AtomicU64::new(bytes_per_sec),
-            bucket: Mutex::new(Bucket { tokens: 0.0, last: Instant::now() }),
+            bucket: Mutex::new(Bucket {
+                tokens: 0.0,
+                last: Instant::now(),
+            }),
         }
     }
 
@@ -57,7 +60,9 @@ impl SpeedLimiter {
                     b.tokens -= bytes as f64;
                     None
                 } else {
-                    Some(Duration::from_secs_f64((bytes as f64 - b.tokens) / rate as f64))
+                    Some(Duration::from_secs_f64(
+                        (bytes as f64 - b.tokens) / rate as f64,
+                    ))
                 }
             };
             match wait {
@@ -90,6 +95,10 @@ mod tests {
             l.acquire(10_000).await;
         }
         // 300 KB at 100 KB/s, minus the initial burst allowance.
-        assert!(t.elapsed() >= Duration::from_millis(2000), "{:?}", t.elapsed());
+        assert!(
+            t.elapsed() >= Duration::from_millis(2000),
+            "{:?}",
+            t.elapsed()
+        );
     }
 }

@@ -9,7 +9,9 @@ pub enum DownloadError {
     HttpStatus(u16),
     #[error("the link has expired or access was refused (HTTP {0})")]
     LinkExpired(u16),
-    #[error("the server does not support resuming, and the file has changed or cannot be continued")]
+    #[error(
+        "the server does not support resuming, and the file has changed or cannot be continued"
+    )]
     NoResume,
     #[error("disk error: {0}")]
     Disk(String),
@@ -30,7 +32,9 @@ impl DownloadError {
             | DownloadError::Unsupported(_)
             | DownloadError::LinkExpired(_) => true,
             // 408 Request Timeout and 429 Too Many Requests are worth asking again.
-            DownloadError::HttpStatus(code) => (400..500).contains(code) && *code != 408 && *code != 429,
+            DownloadError::HttpStatus(code) => {
+                (400..500).contains(code) && *code != 408 && *code != 429
+            }
             _ => false,
         }
     }

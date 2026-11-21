@@ -2,7 +2,12 @@ use rdm_integration::{Capture, IntegrationServer};
 use rdm_manager::{DownloadManager, Paths, Settings};
 use tokio::sync::mpsc;
 
-async fn start() -> (String, u16, mpsc::UnboundedReceiver<Capture>, tempfile::TempDir) {
+async fn start() -> (
+    String,
+    u16,
+    mpsc::UnboundedReceiver<Capture>,
+    tempfile::TempDir,
+) {
     let dir = tempfile::tempdir().unwrap();
     let mut settings = Settings::with_download_dir(dir.path().join("dl"));
     // Any free port.
@@ -23,9 +28,20 @@ async fn sync_download_and_filters() {
     let (base, _port, mut rx, _dir) = start().await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
-    let sync: serde_json::Value = client.get(format!("{base}/sync")).send().await.unwrap().json().await.unwrap();
+    let sync: serde_json::Value = client
+        .get(format!("{base}/sync"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
     assert_eq!(sync["enabled"], true);
-    assert!(sync["fileExts"].as_array().unwrap().iter().any(|e| e == "ZIP"));
+    assert!(sync["fileExts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e == "ZIP"));
 
     let r = client
         .post(format!("{base}/download"))
@@ -45,18 +61,32 @@ async fn sync_download_and_filters() {
         Capture::Download { download, size } => {
             assert_eq!(download.request.url, "https://example.com/file.zip");
             assert_eq!(download.request.cookie.as_deref(), Some("a=b"));
-            assert_eq!(download.request.referer.as_deref(), Some("https://example.com/page"));
+            assert_eq!(
+                download.request.referer.as_deref(),
+                Some("https://example.com/page")
+            );
             assert_eq!(size, Some(1234));
         }
         other => panic!("{other:?}"),
     }
 
     // A web page (not the extension) is turned away, and so is a GET to a state-changing path.
-    let r = client.post(format!("{base}/download")).header("origin", "https://evil.com").body("{}").send().await.unwrap();
+    let r = client
+        .post(format!("{base}/download"))
+        .header("origin", "https://evil.com")
+        .body("{}")
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 403);
     let r = client.get(format!("{base}/download")).send().await.unwrap();
     assert_eq!(r.status(), 405);
-    let r = client.get(format!("{base}/sync")).header("host", "evil.com").send().await.unwrap();
+    let r = client
+        .get(format!("{base}/sync"))
+        .header("host", "evil.com")
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 403);
 }
 
@@ -83,7 +113,12 @@ async fn media_list_and_video_pick() {
     assert_eq!(list[0]["text"], "A talk.mp4");
     let id = list[0]["id"].as_str().unwrap().to_string();
 
-    client.post(format!("{base}/vid")).json(&serde_json::json!({ "vid": id })).send().await.unwrap();
+    client
+        .post(format!("{base}/vid"))
+        .json(&serde_json::json!({ "vid": id }))
+        .send()
+        .await
+        .unwrap();
     match rx.recv().await.unwrap() {
         Capture::Video(d) => {
             assert_eq!(d.request.url, "https://cdn.example.com/hls/master.m3u8");

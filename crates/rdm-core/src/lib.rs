@@ -18,12 +18,12 @@ pub mod request;
 pub mod util;
 
 pub use client::{build_client, ClientOptions};
-pub use reqwest;
-pub use tokio_util::sync::CancellationToken;
 pub use error::DownloadError;
 pub use limiter::SpeedLimiter;
 pub use progress::{DownloadStatus, Progress, SegmentProgress};
 pub use request::DownloadRequest;
+pub use reqwest;
+pub use tokio_util::sync::CancellationToken;
 
 /// What a finished `run` of a downloader reports.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -94,7 +94,9 @@ impl DownloadView {
         if self.status == Status::Completed {
             return Some(1.0);
         }
-        self.total.filter(|t| *t > 0).map(|t| (self.downloaded as f64 / t as f64).min(1.0))
+        self.total
+            .filter(|t| *t > 0)
+            .map(|t| (self.downloaded as f64 / t as f64).min(1.0))
     }
 }
 
@@ -148,5 +150,8 @@ impl DownloadRecord {
 }
 
 pub fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }

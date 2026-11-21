@@ -20,7 +20,12 @@ pub const DEFAULT_USER_AGENT: &str = concat!(
 /// Builds the client every download of a session goes through, so connections are pooled.
 pub fn build_client(options: &ClientOptions) -> Result<reqwest::Client, reqwest::Error> {
     let mut builder = reqwest::Client::builder()
-        .user_agent(options.user_agent.clone().unwrap_or_else(|| DEFAULT_USER_AGENT.to_string()))
+        .user_agent(
+            options
+                .user_agent
+                .clone()
+                .unwrap_or_else(|| DEFAULT_USER_AGENT.to_string()),
+        )
         .connect_timeout(Duration::from_secs(20))
         // No overall timeout: a large file takes as long as it takes. A stalled read is caught by
         // the read timeout instead.

@@ -41,7 +41,9 @@ pub struct Progress {
 
 impl Progress {
     pub fn fraction(&self) -> Option<f64> {
-        self.total.filter(|t| *t > 0).map(|t| (self.downloaded as f64 / t as f64).min(1.0))
+        self.total
+            .filter(|t| *t > 0)
+            .map(|t| (self.downloaded as f64 / t as f64).min(1.0))
     }
 }
 
@@ -55,7 +57,11 @@ pub(crate) struct SpeedMeter {
 
 impl SpeedMeter {
     pub fn new(bytes: u64) -> Self {
-        Self { last_bytes: bytes, last_at: std::time::Instant::now(), speed: 0.0 }
+        Self {
+            last_bytes: bytes,
+            last_at: std::time::Instant::now(),
+            speed: 0.0,
+        }
     }
 
     /// Feeds the current byte count; returns the smoothed speed.
@@ -64,7 +70,11 @@ impl SpeedMeter {
         let dt = now.duration_since(self.last_at).as_secs_f64();
         if dt >= 0.5 {
             let instant = bytes.saturating_sub(self.last_bytes) as f64 / dt;
-            self.speed = if self.speed == 0.0 { instant } else { self.speed * 0.7 + instant * 0.3 };
+            self.speed = if self.speed == 0.0 {
+                instant
+            } else {
+                self.speed * 0.7 + instant * 0.3
+            };
             self.last_bytes = bytes;
             self.last_at = now;
         }
@@ -72,6 +82,8 @@ impl SpeedMeter {
     }
 
     pub fn eta(&self, remaining: Option<u64>) -> Option<u64> {
-        remaining.filter(|_| self.speed > 1.0).map(|r| (r as f64 / self.speed).ceil() as u64)
+        remaining
+            .filter(|_| self.speed > 1.0)
+            .map(|r| (r as f64 / self.speed).ceil() as u64)
     }
 }

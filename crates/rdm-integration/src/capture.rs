@@ -56,7 +56,12 @@ impl MediaTracker {
 
     pub fn get(&self, id: &str) -> Option<CapturedMedia> {
         let id: u64 = id.parse().ok()?;
-        self.items.lock().unwrap().iter().find(|m| m.id == id).cloned()
+        self.items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|m| m.id == id)
+            .cloned()
     }
 
     pub fn clear(&self) {
@@ -65,15 +70,23 @@ impl MediaTracker {
     }
 
     pub fn clear_tab(&self, tab_id: &str) {
-        self.items.lock().unwrap().retain(|m| m.tab_id.as_deref() != Some(tab_id));
+        self.items
+            .lock()
+            .unwrap()
+            .retain(|m| m.tab_id.as_deref() != Some(tab_id));
         self.bump();
     }
 
     /// The tab's title changed: rename its captures.
     pub fn tab_updated(&self, tab_id: &str, title: &str) {
         let mut items = self.items.lock().unwrap();
-        for m in items.iter_mut().filter(|m| m.tab_id.as_deref() == Some(tab_id)) {
-            let ext = std::path::Path::new(&m.name).extension().map(|e| e.to_string_lossy().into_owned());
+        for m in items
+            .iter_mut()
+            .filter(|m| m.tab_id.as_deref() == Some(tab_id))
+        {
+            let ext = std::path::Path::new(&m.name)
+                .extension()
+                .map(|e| e.to_string_lossy().into_owned());
             m.name = media_name(title, ext.as_deref());
         }
         drop(items);
@@ -82,19 +95,37 @@ impl MediaTracker {
 
     /// Looks at a `/media` report and keeps it if it is something to offer. Returns whether it was kept.
     pub fn on_media(&self, msg: &ExtensionMessage, blocked_hosts: &[String]) -> bool {
-        let Some(url) = msg.url.clone() else { return false };
-        let Ok(parsed) = url::Url::parse(&url) else { return false };
+        let Some(url) = msg.url.clone() else {
+            return false;
+        };
+        let Ok(parsed) = url::Url::parse(&url) else {
+            return false;
+        };
         let host = parsed.host_str().unwrap_or("");
-        if blocked_hosts.iter().any(|b| !b.is_empty() && host.ends_with(b.as_str())) {
+        if blocked_hosts
+            .iter()
+            .any(|b| !b.is_empty() && host.ends_with(b.as_str()))
+        {
             return false;
         }
         let ext = parsed
             .path_segments()
             .and_then(|mut s| s.next_back())
             .and_then(|f| f.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()));
-        let mime = msg.mime_type.clone().or_else(|| msg.response_header("content-type")).unwrap_or_default().to_ascii_lowercase();
+        let mime = msg
+            .mime_type
+            .clone()
+            .or_else(|| msg.response_header("content-type"))
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let is_hls = ext.as_deref() == Some("m3u8") || mime.contains("mpegurl");
-        if !is_hls && (ext.as_deref().is_some_and(|e| SEGMENT_EXTENSIONS.contains(&e)) || mime.contains("mp2t") || mime.contains("dash")) {
+        if !is_hls
+            && (ext
+                .as_deref()
+                .is_some_and(|e| SEGMENT_EXTENSIONS.contains(&e))
+                || mime.contains("mp2t")
+                || mime.contains("dash"))
+        {
             return false;
         }
 
@@ -112,19 +143,32 @@ impl MediaTracker {
         }
 
         let (kind, name, info) = if is_hls {
-            let body = msg.manifest_body.as_deref().and_then(|b| hls::parse(b, &url).ok());
+            let body = msg
+                .manifest_body
+                .as_deref()
+                .and_then(|b| hls::parse(b, &url).ok());
             // The variant playlists of a master already offered are not offered again.
-            let same_tab_hls = items.iter().any(|m| m.tab_id == msg.tab_id && matches!(m.kind, DownloadKind::Hls { .. }));
+            let same_tab_hls = items
+                .iter()
+                .any(|m| m.tab_id == msg.tab_id && matches!(m.kind, DownloadKind::Hls { .. }));
             let info = match &body {
                 Some(Playlist::Master(m)) => {
-                    let best = m.variants.iter().max_by_key(|v| v.bandwidth).map(|v| v.describe()).unwrap_or_default();
+                    let best = m
+                        .variants
+                        .iter()
+                        .max_by_key(|v| v.bandwidth)
+                        .map(|v| v.describe())
+                        .unwrap_or_default();
                     format!("HLS · {} variants · best {best}", m.variants.len())
                 }
                 Some(Playlist::Media(p)) => {
                     if same_tab_hls {
                         return false;
                     }
-                    format!("HLS · {}", rdm_core::util::format_duration(p.total_duration as u64))
+                    format!(
+                        "HLS · {}",
+                        rdm_core::util::format_duration(p.total_duration as u64)
+                    )
                 }
                 None => {
                     if same_tab_hls {
@@ -133,26 +177,46 @@ impl MediaTracker {
                     "HLS stream".to_string()
                 }
             };
-            (DownloadKind::Hls { variant: VariantChoice::Best }, media_name(&title, Some("mp4")), info)
+            (
+                DownloadKind::Hls {
+                    variant: VariantChoice::Best,
+                },
+                media_name(&title, Some("mp4")),
+                info,
+            )
         } else {
             let ext = ext.or_else(|| rdm_core::util::extension_for_mime(&mime).map(str::to_string));
             let size = msg
                 .file_size
                 .filter(|s| *s > 0)
                 .map(|s| s as u64)
-                .or_else(|| msg.response_header("content-length").and_then(|v| v.parse().ok()));
+                .or_else(|| {
+                    msg.response_header("content-length")
+                        .and_then(|v| v.parse().ok())
+                });
             // Tiny responses are thumbnails, beacons, previews.
             if size.is_some_and(|s| s < 100 * 1024) {
                 return false;
             }
             let info = match size {
-                Some(s) => format!("{} · {}", ext.as_deref().unwrap_or("media").to_uppercase(), rdm_core::util::format_bytes(s)),
+                Some(s) => format!(
+                    "{} · {}",
+                    ext.as_deref().unwrap_or("media").to_uppercase(),
+                    rdm_core::util::format_bytes(s)
+                ),
                 None => ext.as_deref().unwrap_or("media").to_uppercase(),
             };
             (DownloadKind::Http, media_name(&title, ext.as_deref()), info)
         };
         let id = self.next_id.fetch_add(1, Ordering::SeqCst) + 1;
-        items.push(CapturedMedia { id, name, info, tab_id: msg.tab_id.clone(), request, kind });
+        items.push(CapturedMedia {
+            id,
+            name,
+            info,
+            tab_id: msg.tab_id.clone(),
+            request,
+            kind,
+        });
         drop(items);
         self.bump();
         true
@@ -204,11 +268,20 @@ mod tests {
     fn keeps_media_and_skips_segments() {
         let t = MediaTracker::default();
         assert!(t.on_media(&msg("https://v.com/a.mp4", "1"), &[]));
-        assert!(!t.on_media(&msg("https://v.com/a.mp4", "1"), &[]), "duplicate");
+        assert!(
+            !t.on_media(&msg("https://v.com/a.mp4", "1"), &[]),
+            "duplicate"
+        );
         assert!(!t.on_media(&msg("https://v.com/seg1.ts", "1"), &[]));
-        assert!(!t.on_media(&msg("https://blocked.org/a.mp4", "1"), &["blocked.org".into()]));
+        assert!(!t.on_media(
+            &msg("https://blocked.org/a.mp4", "1"),
+            &["blocked.org".into()]
+        ));
         assert!(t.on_media(&msg("https://v.com/master.m3u8", "1"), &[]));
-        assert!(!t.on_media(&msg("https://v.com/720p.m3u8", "1"), &[]), "variant of an offered stream");
+        assert!(
+            !t.on_media(&msg("https://v.com/720p.m3u8", "1"), &[]),
+            "variant of an offered stream"
+        );
         let items = t.items();
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].name, "Cat_ video_.mp4");

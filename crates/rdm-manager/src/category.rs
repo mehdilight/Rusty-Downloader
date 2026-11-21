@@ -37,11 +37,57 @@ struct BuiltIn {
 }
 
 const BUILT_INS: &[BuiltIn] = &[
-    BuiltIn { id: "documents", name: "Documents", extensions: &[".pdf", ".docx", ".doc", ".ppt", ".pptx", ".odt", ".odf", ".xls", ".xlsx", ".epub", ".txt"], color: 0x007AFF },
-    BuiltIn { id: "compressed", name: "Compressed", extensions: &[".zip", ".rar", ".7z", ".gz", ".tar", ".tgz", ".tz", ".bz2", ".xz", ".zst"], color: 0xFF9500 },
-    BuiltIn { id: "music", name: "Music", extensions: &[".mp3", ".aac", ".wav", ".ac3", ".flac", ".m4a", ".ogg", ".opus"], color: 0xFF2D55 },
-    BuiltIn { id: "video", name: "Video", extensions: &[".ts", ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".flv", ".wmv"], color: 0xAF52DE },
-    BuiltIn { id: "programs", name: "Programs", extensions: &[".exe", ".msi", ".msix", ".deb", ".dmg", ".rpm", ".iso", ".pkg", ".sh", ".appimage", ".apk"], color: 0x34C759 },
+    BuiltIn {
+        id: "documents",
+        name: "Documents",
+        extensions: &[
+            ".pdf", ".docx", ".doc", ".ppt", ".pptx", ".odt", ".odf", ".xls", ".xlsx", ".epub",
+            ".txt",
+        ],
+        color: 0x007AFF,
+    },
+    BuiltIn {
+        id: "compressed",
+        name: "Compressed",
+        extensions: &[
+            ".zip", ".rar", ".7z", ".gz", ".tar", ".tgz", ".tz", ".bz2", ".xz", ".zst",
+        ],
+        color: 0xFF9500,
+    },
+    BuiltIn {
+        id: "music",
+        name: "Music",
+        extensions: &[
+            ".mp3", ".aac", ".wav", ".ac3", ".flac", ".m4a", ".ogg", ".opus",
+        ],
+        color: 0xFF2D55,
+    },
+    BuiltIn {
+        id: "video",
+        name: "Video",
+        extensions: &[
+            ".ts", ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".flv", ".wmv",
+        ],
+        color: 0xAF52DE,
+    },
+    BuiltIn {
+        id: "programs",
+        name: "Programs",
+        extensions: &[
+            ".exe",
+            ".msi",
+            ".msix",
+            ".deb",
+            ".dmg",
+            ".rpm",
+            ".iso",
+            ".pkg",
+            ".sh",
+            ".appimage",
+            ".apk",
+        ],
+        color: 0x34C759,
+    },
 ];
 
 impl Category {
@@ -75,7 +121,11 @@ impl Category {
             if e.is_empty() || e == "." {
                 continue;
             }
-            let e = if e.starts_with('.') { e } else { format!(".{e}") };
+            let e = if e.starts_with('.') {
+                e
+            } else {
+                format!(".{e}")
+            };
             if !out.contains(&e) {
                 out.push(e);
             }
@@ -101,7 +151,9 @@ pub fn match_category<'a>(
 ) -> Option<&'a Category> {
     let mut best: Option<(Tier, &Category)> = None;
     for c in categories {
-        let Some(tier) = tier(c, file_name, url, page_url) else { continue };
+        let Some(tier) = tier(c, file_name, url, page_url) else {
+            continue;
+        };
         if best.is_none_or(|(t, _)| tier > t) {
             best = Some((tier, c));
         }
@@ -109,12 +161,19 @@ pub fn match_category<'a>(
     best.map(|(_, c)| c)
 }
 
-fn tier(c: &Category, file_name: Option<&str>, url: Option<&str>, page_url: Option<&str>) -> Option<Tier> {
+fn tier(
+    c: &Category,
+    file_name: Option<&str>,
+    url: Option<&str>,
+    page_url: Option<&str>,
+) -> Option<Tier> {
     let name = file_name.filter(|n| !n.trim().is_empty());
     let urls: Vec<&str> = [url, page_url].into_iter().flatten().collect();
     let ext = !c.extensions.is_empty() && name.is_some_and(|n| c.has_extension_of(n));
     let by_name = name.is_some_and(|n| c.file_name_patterns.iter().any(|p| glob_match(p, n)));
-    let by_url = urls.iter().any(|u| c.url_patterns.iter().any(|p| glob_match(p, u)));
+    let by_url = urls
+        .iter()
+        .any(|u| c.url_patterns.iter().any(|p| glob_match(p, u)));
     if c.match_all
         && ((!c.extensions.is_empty() && !ext)
             || (!c.file_name_patterns.is_empty() && !by_name)
@@ -174,7 +233,10 @@ mod tests {
 
     #[test]
     fn globs() {
-        assert!(glob_match("*.example.com/*", "https://cdn.example.com/a.zip"));
+        assert!(glob_match(
+            "*.example.com/*",
+            "https://cdn.example.com/a.zip"
+        ));
         assert!(glob_match("example", "https://EXAMPLE.com"));
         assert!(glob_match("file?.bin", "file1.bin"));
         assert!(!glob_match("file?.bin", "file12.bin"));
@@ -184,7 +246,10 @@ mod tests {
     #[test]
     fn picks_strongest_rule() {
         let mut cats = Category::defaults(Path::new("/d"));
-        assert_eq!(match_category(&cats, Some("a.MP4"), None, None).unwrap().id, "video");
+        assert_eq!(
+            match_category(&cats, Some("a.MP4"), None, None).unwrap().id,
+            "video"
+        );
         assert!(match_category(&cats, Some("a.unknown"), None, None).is_none());
         cats.push(Category {
             id: "work".into(),
@@ -196,7 +261,17 @@ mod tests {
             folder: "/w".into(),
             color: None,
         });
-        assert_eq!(match_category(&cats, Some("a.pdf"), Some("https://intranet.corp/a.pdf"), None).unwrap().id, "work");
+        assert_eq!(
+            match_category(
+                &cats,
+                Some("a.pdf"),
+                Some("https://intranet.corp/a.pdf"),
+                None
+            )
+            .unwrap()
+            .id,
+            "work"
+        );
     }
 
     #[test]
@@ -218,6 +293,9 @@ mod tests {
 
     #[test]
     fn parses_extensions() {
-        assert_eq!(Category::parse_extensions("mp4, *.mkv; AVI .mp4"), vec![".mp4", ".mkv", ".avi"]);
+        assert_eq!(
+            Category::parse_extensions("mp4, *.mkv; AVI .mp4"),
+            vec![".mp4", ".mkv", ".avi"]
+        );
     }
 }

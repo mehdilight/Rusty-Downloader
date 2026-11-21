@@ -13,14 +13,24 @@ impl Paths {
     /// The per-user locations of the platform (e.g. `~/.config/rusty-downloader` on Linux,
     /// `~/Library/Application Support/rusty-downloader` on macOS, `%APPDATA%\rusty-downloader`).
     pub fn for_user() -> Self {
-        let config = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("rusty-downloader");
-        let data = dirs::data_local_dir().unwrap_or_else(|| config.clone()).join("rusty-downloader");
-        Self { config_dir: config, state_dir: data.join("state") }
+        let config = dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("rusty-downloader");
+        let data = dirs::data_local_dir()
+            .unwrap_or_else(|| config.clone())
+            .join("rusty-downloader");
+        Self {
+            config_dir: config,
+            state_dir: data.join("state"),
+        }
     }
 
     /// Everything under one folder (portable mode, tests).
     pub fn in_dir(dir: &Path) -> Self {
-        Self { config_dir: dir.to_path_buf(), state_dir: dir.join("state") }
+        Self {
+            config_dir: dir.to_path_buf(),
+            state_dir: dir.join("state"),
+        }
     }
 
     pub fn settings_file(&self) -> PathBuf {

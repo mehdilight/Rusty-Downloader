@@ -36,7 +36,11 @@ impl ExtensionMessage {
         let (_, values) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
         values.first().and_then(|v| match v {
             serde_json::Value::String(s) => Some(s.clone()),
-            other => other.as_object().and_then(|o| o.values().next()).and_then(|v| v.as_str()).map(str::to_string),
+            other => other
+                .as_object()
+                .and_then(|o| o.values().next())
+                .and_then(|v| v.as_str())
+                .map(str::to_string),
         })
     }
 

@@ -74,16 +74,30 @@ pub struct SegmentPlan {
 impl SegmentPlan {
     /// A new download: one segment covering the whole file.
     pub fn new(total: Option<u64>, resumable: bool) -> Self {
-        let mut plan = Self { segments: Vec::new(), next_id: 0, resumable, total };
+        let mut plan = Self {
+            segments: Vec::new(),
+            next_id: 0,
+            resumable,
+            total,
+        };
         plan.push(0, total, 0);
         plan
     }
 
     /// A resumed download.
     pub fn restore(saved: &[SavedSegment], total: Option<u64>, resumable: bool) -> Self {
-        let mut plan = Self { segments: Vec::new(), next_id: 0, resumable, total };
+        let mut plan = Self {
+            segments: Vec::new(),
+            next_id: 0,
+            resumable,
+            total,
+        };
         for s in saved {
-            plan.push(s.offset, s.length, s.downloaded.min(s.length.unwrap_or(u64::MAX)));
+            plan.push(
+                s.offset,
+                s.length,
+                s.downloaded.min(s.length.unwrap_or(u64::MAX)),
+            );
         }
         plan.segments.sort_by_key(|s| s.offset);
         plan
@@ -92,8 +106,20 @@ impl SegmentPlan {
     fn push(&mut self, offset: u64, length: Option<u64>, downloaded: u64) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
-        let state = if length.is_some_and(|l| downloaded >= l) { SegmentState::Finished } else { SegmentState::Idle };
-        self.segments.push(Segment { id, offset, length, downloaded, claimed: downloaded, state, failures: 0 });
+        let state = if length.is_some_and(|l| downloaded >= l) {
+            SegmentState::Finished
+        } else {
+            SegmentState::Idle
+        };
+        self.segments.push(Segment {
+            id,
+            offset,
+            length,
+            downloaded,
+            claimed: downloaded,
+            state,
+            failures: 0,
+        });
         id
     }
 
@@ -114,7 +140,10 @@ impl SegmentPlan {
     }
 
     pub fn running(&self) -> usize {
-        self.segments.iter().filter(|s| s.state == SegmentState::Running).count()
+        self.segments
+            .iter()
+            .filter(|s| s.state == SegmentState::Running)
+            .count()
     }
 
     pub fn is_complete(&self) -> bool {
@@ -138,7 +167,9 @@ impl SegmentPlan {
     /// Takes up to `available` bytes of the stream for `id`. Returns how many may be written: fewer
     /// than offered when the segment ends (or was shortened by a split) inside this chunk.
     pub fn claim(&mut self, id: u64, available: u64) -> u64 {
-        let Some(seg) = self.get_mut(id) else { return 0 };
+        let Some(seg) = self.get_mut(id) else {
+            return 0;
+        };
         let take = match seg.remaining() {
             Some(r) => r.min(available),
             None => available,
@@ -176,7 +207,9 @@ impl SegmentPlan {
 
     /// The worker of `id` failed; it may start again after `delay`. Returns its failure count.
     pub fn fail(&mut self, id: u64, delay: Duration) -> u32 {
-        let Some(seg) = self.get_mut(id) else { return 0 };
+        let Some(seg) = self.get_mut(id) else {
+            return 0;
+        };
         seg.claimed = seg.downloaded;
         seg.failures += 1;
         seg.state = SegmentState::Backoff(Instant::now() + delay);
@@ -197,12 +230,20 @@ impl SegmentPlan {
     /// downloads it on its own connection, and stop splitting.
     pub fn merge_into_previous(&mut self, id: u64) -> bool {
         self.resumable = false;
-        let Some(idx) = self.segments.iter().position(|s| s.id == id) else { return false };
+        let Some(idx) = self.segments.iter().position(|s| s.id == id) else {
+            return false;
+        };
         let seg = self.segments[idx].clone();
         if seg.downloaded > 0 {
             return false;
         }
-        let Some(prev) = self.segments.iter_mut().find(|p| p.end() == Some(seg.offset)) else { return false };
+        let Some(prev) = self
+            .segments
+            .iter_mut()
+            .find(|p| p.end() == Some(seg.offset))
+        else {
+            return false;
+        };
         if let (Some(pl), Some(sl)) = (prev.length, seg.length) {
             prev.length = Some(pl + sl);
             if prev.state == SegmentState::Finished {
@@ -255,7 +296,11 @@ impl SegmentPlan {
     pub fn save(&self) -> Vec<SavedSegment> {
         self.segments
             .iter()
-            .map(|s| SavedSegment { offset: s.offset, length: s.length, downloaded: s.downloaded })
+            .map(|s| SavedSegment {
+                offset: s.offset,
+                length: s.length,
+                downloaded: s.downloaded,
+            })
             .collect()
     }
 
@@ -273,7 +318,9 @@ impl SegmentPlan {
 
     /// Checks that the segments tile `[0, total)` with no gap or overlap.
     pub fn covers_file(&self) -> bool {
-        let Some(total) = self.total else { return self.segments.len() == 1 };
+        let Some(total) = self.total else {
+            return self.segments.len() == 1;
+        };
         let mut pos = 0;
         for s in &self.segments {
             if s.offset != pos {
@@ -345,7 +392,10 @@ mod tests {
         assert!(plan.split_largest().is_none());
         let mut plan = SegmentPlan::new(Some(100 * MB), false);
         start_all(&mut plan);
-        assert!(plan.split_largest().is_none(), "no splitting without range support");
+        assert!(
+            plan.split_largest().is_none(),
+            "no splitting without range support"
+        );
     }
 
     #[test]
@@ -357,7 +407,10 @@ mod tests {
         assert_eq!(plan.fail(0, Duration::from_secs(60)), 1);
         assert_eq!(plan.get(0).unwrap().claimed, MB / 2);
         assert!(plan.startable(Instant::now()).is_empty());
-        assert_eq!(plan.startable(Instant::now() + Duration::from_secs(61)), vec![0]);
+        assert_eq!(
+            plan.startable(Instant::now() + Duration::from_secs(61)),
+            vec![0]
+        );
     }
 
     #[test]

@@ -53,8 +53,12 @@ async fn file(State(s): State<S>, Path(name): Path<String>) -> Result<Vec<u8>, S
 
 #[tokio::test]
 async fn downloads_encrypted_variant_and_resumes_after_failure() {
-    let state = S { fail_segment_3: Arc::new(AtomicUsize::new(1)) };
-    let app = Router::new().route("/v/{name}", get(file)).with_state(state);
+    let state = S {
+        fail_segment_3: Arc::new(AtomicUsize::new(1)),
+    };
+    let app = Router::new()
+        .route("/v/{name}", get(file))
+        .with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -69,17 +73,31 @@ async fn downloads_encrypted_variant_and_resumes_after_failure() {
         variant: VariantChoice::Best,
     };
     let client = build_client(&ClientOptions::default()).unwrap();
-    let options = HlsOptions { remux_to_mp4: false, max_retries: 0, ffmpeg: None, ..Default::default() };
+    let options = HlsOptions {
+        remux_to_mp4: false,
+        max_retries: 0,
+        ffmpeg: None,
+        ..Default::default()
+    };
 
     // Segment 3 fails once with a 404 (fatal): the run fails, keeping the other segments.
     let (tx, _rx) = watch::channel(Progress::default());
-    let r = d.run(client.clone(), options.clone(), tx, CancellationToken::new()).await;
+    let r = d
+        .run(
+            client.clone(),
+            options.clone(),
+            tx,
+            CancellationToken::new(),
+        )
+        .await;
     assert!(r.is_err());
     assert!(d.work_dir().join("v-000000.seg").exists());
 
     let (tx, rx) = watch::channel(Progress::default());
     let r = d.run(client, options, tx, CancellationToken::new()).await;
-    let Ok(Outcome::Completed { path, size }) = r else { panic!("{r:?}") };
+    let Ok(Outcome::Completed { path, size }) = r else {
+        panic!("{r:?}")
+    };
     let expected: Vec<u8> = (0..SEGMENTS).flat_map(plain).collect();
     assert_eq!(path.file_name().unwrap(), "My Video.ts");
     assert_eq!(size, expected.len() as u64);

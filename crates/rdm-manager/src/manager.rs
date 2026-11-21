@@ -11,7 +11,10 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use rdm_core::hls::{HlsDownload, HlsOptions};
 use rdm_core::http::{HttpDownload, HttpOptions};
-use rdm_core::{build_client, CancellationToken, ClientOptions, DownloadRequest, Outcome, Progress, SpeedLimiter};
+use rdm_core::{
+    build_client, CancellationToken, ClientOptions, DownloadRequest, Outcome, Progress,
+    SpeedLimiter,
+};
 use thiserror::Error;
 use tokio::sync::{broadcast, watch};
 
@@ -75,6 +78,8 @@ struct Inner {
     limiter: Arc<SpeedLimiter>,
     events: broadcast::Sender<ManagerEvent>,
     runtime: tokio::runtime::Handle,
+    /// Set by `shutdown`: nothing new starts.
+    stopping: std::sync::atomic::AtomicBool,
 }
 
 /// A cheap, cloneable handle to the manager.
@@ -108,10 +113,11 @@ impl DownloadManager {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        // Whatever was running when the app last closed is paused; the user resumes it.
+        // Whatever was running when the app last stopped carries on.
         for r in &mut records {
             if r.status == Status::Downloading {
-                r.status = Status::Paused;
+                // Interrupted (a crash or a kill): queue it again so it resumes.
+                r.status = Status::Queued;
             }
         }
         let client = client_for(&settings)?;
@@ -127,6 +133,7 @@ impl DownloadManager {
                 limiter,
                 events,
                 runtime: tokio::runtime::Handle::current(),
+                stopping: std::sync::atomic::AtomicBool::new(false),
             }),
         };
         manager.save_settings()?;
@@ -164,13 +171,15 @@ impl DownloadManager {
     }
 
     fn save_settings(&self) -> Result<(), ManagerError> {
-        let bytes = serde_json::to_vec_pretty(&*self.inner.settings.read().unwrap()).expect("settings serialize");
+        let bytes = serde_json::to_vec_pretty(&*self.inner.settings.read().unwrap())
+            .expect("settings serialize");
         write_atomic(&self.inner.paths.settings_file(), &bytes)?;
         Ok(())
     }
 
     fn save_records(&self) {
-        let bytes = serde_json::to_vec_pretty(&*self.inner.records.lock().unwrap()).expect("records serialize");
+        let bytes = serde_json::to_vec_pretty(&*self.inner.records.lock().unwrap())
+            .expect("records serialize");
         if let Err(e) = write_atomic(&self.inner.paths.downloads_file(), &bytes) {
             tracing::error!(error = %e, "could not save the download list");
         }
@@ -196,12 +205,19 @@ impl DownloadManager {
 
     /// Adds a download and returns its id.
     pub fn add(&self, new: NewDownload) -> Result<String, ManagerError> {
-        let parsed = url::Url::parse(&new.request.url).map_err(|e| ManagerError::InvalidUrl(e.to_string()))?;
+        let parsed = url::Url::parse(&new.request.url)
+            .map_err(|e| ManagerError::InvalidUrl(e.to_string()))?;
         if !matches!(parsed.scheme(), "http" | "https") {
-            return Err(ManagerError::InvalidUrl(format!("unsupported scheme {}", parsed.scheme())));
+            return Err(ManagerError::InvalidUrl(format!(
+                "unsupported scheme {}",
+                parsed.scheme()
+            )));
         }
         let settings = self.settings();
-        let guessed_name = new.file_name.clone().or_else(|| rdm_core::util::file_name_from_url(&new.request.url));
+        let guessed_name = new
+            .file_name
+            .clone()
+            .or_else(|| rdm_core::util::file_name_from_url(&new.request.url));
         let category = match &new.category {
             Some(id) => settings.categories.iter().find(|c| &c.id == id),
             None => match_category(
@@ -222,10 +238,16 @@ impl DownloadManager {
             id: id.clone(),
             kind: new.kind,
             request: new.request,
-            file_name: new.file_name.map(|n| rdm_core::util::sanitize_file_name(&n)),
+            file_name: new
+                .file_name
+                .map(|n| rdm_core::util::sanitize_file_name(&n)),
             folder,
             category: category.map(|c| c.id.clone()),
-            status: if start { Status::Queued } else { Status::Paused },
+            status: if start {
+                Status::Queued
+            } else {
+                Status::Paused
+            },
             total: None,
             downloaded: 0,
             error: None,
@@ -245,7 +267,10 @@ impl DownloadManager {
     /// Queues a paused or failed download (or restarts a completed one from scratch).
     pub fn resume(&self, id: &str) -> Result<(), ManagerError> {
         self.with_record(id, |r| {
-            if matches!(r.status, Status::Paused | Status::Failed | Status::Completed) {
+            if matches!(
+                r.status,
+                Status::Paused | Status::Failed | Status::Completed
+            ) {
                 if r.status == Status::Completed {
                     r.downloaded = 0;
                     r.path = None;
@@ -279,7 +304,15 @@ impl DownloadManager {
     }
 
     pub fn pause_all(&self) {
-        let ids: Vec<String> = self.inner.records.lock().unwrap().iter().filter(|r| r.status.is_active()).map(|r| r.id.clone()).collect();
+        let ids: Vec<String> = self
+            .inner
+            .records
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.status.is_active())
+            .map(|r| r.id.clone())
+            .collect();
         for id in ids {
             let _ = self.pause(&id);
         }
@@ -303,7 +336,13 @@ impl DownloadManager {
     /// Removes a download from the list. Its unfinished data is always deleted; the finished file
     /// only with `delete_file`.
     pub async fn remove(&self, id: &str, delete_file: bool) -> Result<(), ManagerError> {
-        let cancel = self.inner.running.lock().unwrap().get(id).map(|r| r.cancel.clone());
+        let cancel = self
+            .inner
+            .running
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|r| r.cancel.clone());
         if let Some(c) = cancel {
             c.cancel();
             // Wait for the run to let go of its files.
@@ -316,7 +355,10 @@ impl DownloadManager {
         }
         let record = {
             let mut records = self.inner.records.lock().unwrap();
-            let idx = records.iter().position(|r| r.id == id).ok_or_else(|| ManagerError::NotFound(id.into()))?;
+            let idx = records
+                .iter()
+                .position(|r| r.id == id)
+                .ok_or_else(|| ManagerError::NotFound(id.into()))?;
             records.remove(idx)
         };
         self.http_job(&record).discard().await;
@@ -335,7 +377,11 @@ impl DownloadManager {
     pub fn clear_completed(&self) {
         let removed: Vec<String> = {
             let mut records = self.inner.records.lock().unwrap();
-            let ids = records.iter().filter(|r| r.status == Status::Completed).map(|r| r.id.clone()).collect();
+            let ids = records
+                .iter()
+                .filter(|r| r.status == Status::Completed)
+                .map(|r| r.id.clone())
+                .collect();
             records.retain(|r| r.status != Status::Completed);
             ids
         };
@@ -347,8 +393,18 @@ impl DownloadManager {
 
     /// Pauses everything and saves; call before exiting.
     pub async fn shutdown(&self) {
-        let cancels: Vec<CancellationToken> = self.inner.running.lock().unwrap().values().map(|r| r.cancel.clone()).collect();
-        for c in &cancels {
+        self.inner
+            .stopping
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let interrupted: Vec<(String, CancellationToken)> = self
+            .inner
+            .running
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(id, r)| (id.clone(), r.cancel.clone()))
+            .collect();
+        for (_, c) in &interrupted {
             c.cancel();
         }
         for _ in 0..100 {
@@ -357,18 +413,43 @@ impl DownloadManager {
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        // Still queued at exit: start again next time.
+        // What was running resumes at the next start, like what was still queued.
+        {
+            let mut records = self.inner.records.lock().unwrap();
+            for r in records
+                .iter_mut()
+                .filter(|r| interrupted.iter().any(|(id, _)| id == &r.id))
+            {
+                if r.status == Status::Paused {
+                    r.status = Status::Queued;
+                }
+            }
+        }
         self.save_records();
     }
 
-    fn with_record<T>(&self, id: &str, f: impl FnOnce(&mut DownloadRecord) -> T) -> Result<T, ManagerError> {
+    fn with_record<T>(
+        &self,
+        id: &str,
+        f: impl FnOnce(&mut DownloadRecord) -> T,
+    ) -> Result<T, ManagerError> {
         let mut records = self.inner.records.lock().unwrap();
-        let r = records.iter_mut().find(|r| r.id == id).ok_or_else(|| ManagerError::NotFound(id.into()))?;
+        let r = records
+            .iter_mut()
+            .find(|r| r.id == id)
+            .ok_or_else(|| ManagerError::NotFound(id.into()))?;
         Ok(f(r))
     }
 
     /// Starts queued downloads, oldest first, while there are free slots.
     fn pump(&self) {
+        if self
+            .inner
+            .stopping
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
         let max = self.inner.settings.read().unwrap().max_concurrent;
         loop {
             let next = {
@@ -377,7 +458,9 @@ impl DownloadManager {
                 if running >= max {
                     return;
                 }
-                let Some(r) = records.iter_mut().find(|r| r.status == Status::Queued) else { return };
+                let Some(r) = records.iter_mut().find(|r| r.status == Status::Queued) else {
+                    return;
+                };
                 r.status = Status::Downloading;
                 r.clone()
             };
@@ -414,8 +497,18 @@ impl DownloadManager {
         let client = self.inner.client.read().unwrap().clone();
         let limiters = vec![self.inner.limiter.clone()];
         let cancel = CancellationToken::new();
-        let (tx, rx) = watch::channel(Progress { downloaded: record.downloaded, total: record.total, ..Default::default() });
-        self.inner.running.lock().unwrap().insert(record.id.clone(), Running { cancel: cancel.clone(), progress: rx });
+        let (tx, rx) = watch::channel(Progress {
+            downloaded: record.downloaded,
+            total: record.total,
+            ..Default::default()
+        });
+        self.inner.running.lock().unwrap().insert(
+            record.id.clone(),
+            Running {
+                cancel: cancel.clone(),
+                progress: rx,
+            },
+        );
         self.emit(ManagerEvent::Updated(record.id.clone()));
 
         let manager = self.clone();
@@ -424,7 +517,11 @@ impl DownloadManager {
         self.inner.runtime.spawn(async move {
             let result = match record.kind {
                 DownloadKind::Http => {
-                    let options = HttpOptions { max_segments: settings.max_segments, max_retries: settings.max_retries, limiters };
+                    let options = HttpOptions {
+                        max_segments: settings.max_segments,
+                        max_retries: settings.max_retries,
+                        limiters,
+                    };
                     http.run(client, options, tx.clone(), cancel).await
                 }
                 DownloadKind::Hls { .. } => {
@@ -443,7 +540,12 @@ impl DownloadManager {
         });
     }
 
-    fn finish_run(&self, id: &str, result: Result<Outcome, rdm_core::DownloadError>, progress: Progress) {
+    fn finish_run(
+        &self,
+        id: &str,
+        result: Result<Outcome, rdm_core::DownloadError>,
+        progress: Progress,
+    ) {
         self.inner.running.lock().unwrap().remove(id);
         let event = self
             .with_record(id, |r| {

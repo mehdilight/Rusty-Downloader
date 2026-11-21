@@ -54,7 +54,13 @@ pub struct HlsOptions {
 
 impl Default for HlsOptions {
     fn default() -> Self {
-        Self { concurrency: 6, max_retries: 5, limiters: Vec::new(), ffmpeg: None, remux_to_mp4: true }
+        Self {
+            concurrency: 6,
+            max_retries: 5,
+            limiters: Vec::new(),
+            ffmpeg: None,
+            remux_to_mp4: true,
+        }
     }
 }
 
@@ -144,7 +150,10 @@ impl HlsDownload {
                 jobs.push((init.clone(), work.join(format!("{}-init.seg", track.label))));
             }
             for (i, seg) in track.playlist.segments.iter().enumerate() {
-                jobs.push((seg.clone(), work.join(format!("{}-{i:06}.seg", track.label))));
+                jobs.push((
+                    seg.clone(),
+                    work.join(format!("{}-{i:06}.seg", track.label)),
+                ));
             }
         }
         let total_jobs = jobs.len();
@@ -184,14 +193,15 @@ impl HlsDownload {
         };
 
         // A failed segment does not stop the others: what finishes is kept for the next attempt.
-        let results: Vec<Result<(), DownloadError>> = stream::iter(pending.into_iter().map(|(seg, path)| {
-            let fetcher = fetcher.clone();
-            let retries = options.max_retries;
-            async move { fetcher.fetch_to_file(&seg, &path, retries).await }
-        }))
-        .buffer_unordered(options.concurrency.max(1))
-        .collect()
-        .await;
+        let results: Vec<Result<(), DownloadError>> =
+            stream::iter(pending.into_iter().map(|(seg, path)| {
+                let fetcher = fetcher.clone();
+                let retries = options.max_retries;
+                async move { fetcher.fetch_to_file(&seg, &path, retries).await }
+            }))
+            .buffer_unordered(options.concurrency.max(1))
+            .collect()
+            .await;
         reporter.abort();
         results.into_iter().collect::<Result<Vec<()>, _>>()?;
 
@@ -219,8 +229,15 @@ impl HlsDownload {
             .unwrap_or_else(|| "video".into());
         let name = util::sanitize_file_name(&name);
         match Path::new(&name).extension().and_then(|e| e.to_str()) {
-            Some(e) if ["m3u8", "m3u", "mp4", "ts", "mkv"].contains(&e.to_ascii_lowercase().as_str()) => {
-                Path::new(&name).file_stem().unwrap().to_string_lossy().into_owned()
+            Some(e)
+                if ["m3u8", "m3u", "mp4", "ts", "mkv"]
+                    .contains(&e.to_ascii_lowercase().as_str()) =>
+            {
+                Path::new(&name)
+                    .file_stem()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
             }
             _ => name,
         }
@@ -230,21 +247,43 @@ impl HlsDownload {
     /// separate audio rendition when it has one.
     async fn load_tracks(&self, client: &reqwest::Client) -> Result<Vec<Track>, DownloadError> {
         match fetch_playlist(client, &self.request, &self.request.url).await? {
-            Playlist::Media(playlist) => Ok(vec![Track { label: "v", playlist }]),
+            Playlist::Media(playlist) => Ok(vec![Track {
+                label: "v",
+                playlist,
+            }]),
             Playlist::Master(master) => {
                 let variant = pick_variant(&master, self.variant)?;
                 tracing::info!(variant = %variant.describe(), "picked HLS variant");
-                let Playlist::Media(video) = fetch_playlist(client, &self.request, &variant.url).await? else {
-                    return Err(DownloadError::InvalidResponse("variant is not a media playlist".into()));
+                let Playlist::Media(video) =
+                    fetch_playlist(client, &self.request, &variant.url).await?
+                else {
+                    return Err(DownloadError::InvalidResponse(
+                        "variant is not a media playlist".into(),
+                    ));
                 };
-                let mut tracks = vec![Track { label: "v", playlist: video }];
+                let mut tracks = vec![Track {
+                    label: "v",
+                    playlist: video,
+                }];
                 let audio = variant.audio_group.as_ref().and_then(|group| {
-                    let in_group = || master.renditions.iter().filter(|r| r.kind == "AUDIO" && &r.group_id == group);
-                    in_group().find(|r| r.default && r.url.is_some()).or_else(|| in_group().find(|r| r.url.is_some()))
+                    let in_group = || {
+                        master
+                            .renditions
+                            .iter()
+                            .filter(|r| r.kind == "AUDIO" && &r.group_id == group)
+                    };
+                    in_group()
+                        .find(|r| r.default && r.url.is_some())
+                        .or_else(|| in_group().find(|r| r.url.is_some()))
                 });
                 if let Some(url) = audio.and_then(|a| a.url.clone()) {
-                    if let Playlist::Media(audio) = fetch_playlist(client, &self.request, &url).await? {
-                        tracks.push(Track { label: "a", playlist: audio });
+                    if let Playlist::Media(audio) =
+                        fetch_playlist(client, &self.request, &url).await?
+                    {
+                        tracks.push(Track {
+                            label: "a",
+                            playlist: audio,
+                        });
                     }
                 }
                 Ok(tracks)
@@ -262,7 +301,11 @@ impl HlsDownload {
         let mut joined = Vec::new();
         for track in tracks {
             let fmp4 = track.playlist.init.is_some();
-            let out = work.join(format!("{}.{}", track.label, if fmp4 { "mp4" } else { "ts" }));
+            let out = work.join(format!(
+                "{}.{}",
+                track.label,
+                if fmp4 { "mp4" } else { "ts" }
+            ));
             let mut file = tokio::fs::File::create(&out).await?;
             if track.playlist.init.is_some() {
                 append(&mut file, &work.join(format!("{}-init.seg", track.label))).await?;
@@ -319,7 +362,10 @@ async fn append(out: &mut tokio::fs::File, part: &Path) -> Result<(), DownloadEr
     Ok(())
 }
 
-fn pick_variant(master: &MasterPlaylist, choice: VariantChoice) -> Result<&parser::Variant, DownloadError> {
+fn pick_variant(
+    master: &MasterPlaylist,
+    choice: VariantChoice,
+) -> Result<&parser::Variant, DownloadError> {
     let v = match choice {
         VariantChoice::Best => master.variants.iter().max_by_key(|v| v.bandwidth),
         VariantChoice::Smallest => master.variants.iter().min_by_key(|v| v.bandwidth),
@@ -329,7 +375,11 @@ fn pick_variant(master: &MasterPlaylist, choice: VariantChoice) -> Result<&parse
 }
 
 /// Fetches and parses the playlist at `url` with the headers of `request`.
-pub async fn fetch_playlist(client: &reqwest::Client, request: &DownloadRequest, url: &str) -> Result<Playlist, DownloadError> {
+pub async fn fetch_playlist(
+    client: &reqwest::Client,
+    request: &DownloadRequest,
+    url: &str,
+) -> Result<Playlist, DownloadError> {
     let response = request.apply(client.get(url)).send().await?;
     if !response.status().is_success() {
         return Err(status_error(response.status().as_u16()));
@@ -341,14 +391,27 @@ pub async fn fetch_playlist(client: &reqwest::Client, request: &DownloadRequest,
 
 /// Looks for ffmpeg on the PATH.
 pub fn find_ffmpeg() -> Option<PathBuf> {
-    let exe = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    let exe = if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join(exe)).find(|p| p.is_file())
+    std::env::split_paths(&path)
+        .map(|d| d.join(exe))
+        .find(|p| p.is_file())
 }
 
-async fn run_ffmpeg(ffmpeg: &Path, inputs: &[&PathBuf], output: &Path) -> Result<(), DownloadError> {
+async fn run_ffmpeg(
+    ffmpeg: &Path,
+    inputs: &[&PathBuf],
+    output: &Path,
+) -> Result<(), DownloadError> {
     let mut cmd = tokio::process::Command::new(ffmpeg);
-    cmd.arg("-hide_banner").arg("-loglevel").arg("error").arg("-y");
+    cmd.arg("-hide_banner")
+        .arg("-loglevel")
+        .arg("error")
+        .arg("-y");
     for input in inputs {
         cmd.arg("-i").arg(input);
     }
@@ -357,11 +420,17 @@ async fn run_ffmpeg(ffmpeg: &Path, inputs: &[&PathBuf], output: &Path) -> Result
     }
     cmd.arg("-c").arg("copy").arg(output);
     cmd.stdin(std::process::Stdio::null());
-    let out = cmd.output().await.map_err(|e| DownloadError::Other(format!("could not run ffmpeg: {e}")))?;
+    let out = cmd
+        .output()
+        .await
+        .map_err(|e| DownloadError::Other(format!("could not run ffmpeg: {e}")))?;
     if out.status.success() {
         Ok(())
     } else {
-        Err(DownloadError::Other(format!("ffmpeg failed: {}", String::from_utf8_lossy(&out.stderr).trim())))
+        Err(DownloadError::Other(format!(
+            "ffmpeg failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
     }
 }
 
@@ -376,7 +445,12 @@ struct Fetcher {
 }
 
 impl Fetcher {
-    async fn fetch_to_file(&self, seg: &MediaSegment, path: &Path, retries: u32) -> Result<(), DownloadError> {
+    async fn fetch_to_file(
+        &self,
+        seg: &MediaSegment,
+        path: &Path,
+        retries: u32,
+    ) -> Result<(), DownloadError> {
         let mut attempt = 0;
         loop {
             self.active.fetch_add(1, Ordering::Relaxed);
@@ -418,7 +492,9 @@ impl Fetcher {
             let k = self.key(&key.url).await?;
             data = Aes128CbcDec::new(&k.into(), &key.iv.into())
                 .decrypt_padded_vec_mut::<Pkcs7>(&data)
-                .map_err(|_| DownloadError::InvalidResponse("segment could not be decrypted".into()))?;
+                .map_err(|_| {
+                    DownloadError::InvalidResponse("segment could not be decrypted".into())
+                })?;
         }
         // Written under a temporary name, so a segment file that exists is always complete.
         let tmp = path.with_extension("tmp");
@@ -437,10 +513,9 @@ impl Fetcher {
             return Err(status_error(response.status().as_u16()));
         }
         let bytes = response.bytes().await?;
-        let key: [u8; 16] = bytes
-            .as_ref()
-            .try_into()
-            .map_err(|_| DownloadError::InvalidResponse(format!("AES key is {} bytes, not 16", bytes.len())))?;
+        let key: [u8; 16] = bytes.as_ref().try_into().map_err(|_| {
+            DownloadError::InvalidResponse(format!("AES key is {} bytes, not 16", bytes.len()))
+        })?;
         keys.insert(url.to_string(), key);
         Ok(key)
     }

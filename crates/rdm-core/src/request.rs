@@ -38,7 +38,10 @@ const SKIPPED_HEADERS: &[&str] = &[
 
 impl DownloadRequest {
     pub fn new(url: impl Into<String>) -> Self {
-        Self { url: url.into(), ..Default::default() }
+        Self {
+            url: url.into(),
+            ..Default::default()
+        }
     }
 
     /// Applies this request's headers to `builder`.
