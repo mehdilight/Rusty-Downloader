@@ -328,23 +328,15 @@ impl App {
                 let unfinished = count(&|d| matches!(d.status, Status::Paused | Status::Failed));
 
                 section_header(ui, &p, "Downloads");
-                self.sidebar_item(ui, Icon::Tray, "All Downloads", Filter::All, all, None);
-                self.sidebar_item(
-                    ui,
-                    Icon::Download,
-                    "Downloading",
-                    Filter::Active,
-                    active,
-                    None,
-                );
-                self.sidebar_item(ui, Icon::Check, "Completed", Filter::Completed, done, None);
+                self.sidebar_item(ui, Icon::Tray, "All Downloads", Filter::All, all);
+                self.sidebar_item(ui, Icon::Download, "Downloading", Filter::Active, active);
+                self.sidebar_item(ui, Icon::Check, "Completed", Filter::Completed, done);
                 self.sidebar_item(
                     ui,
                     Icon::Clock,
                     "Unfinished",
                     Filter::Unfinished,
                     unfinished,
-                    None,
                 );
 
                 ui.add_space(10.0);
@@ -352,20 +344,7 @@ impl App {
                 let categories = self.settings.categories.clone();
                 for c in &categories {
                     let n = count(&|d| d.category.as_deref() == Some(c.id.as_str()));
-                    let color = c
-                        .color
-                        .map(|rgb| {
-                            Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
-                        })
-                        .unwrap_or(p.secondary);
-                    self.sidebar_item(
-                        ui,
-                        Icon::Tag,
-                        &c.name,
-                        Filter::Category(c.id.clone()),
-                        n,
-                        Some(color),
-                    );
+                    self.sidebar_item(ui, Icon::Tag, &c.name, Filter::Category(c.id.clone()), n);
                 }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
@@ -414,7 +393,6 @@ impl App {
         label: &str,
         filter: Filter,
         count: usize,
-        tint: Option<Color32>,
     ) {
         let p = self.palette;
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
@@ -429,7 +407,8 @@ impl App {
             ui,
             Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), vec2(14.0, 14.0)),
             icon,
-            tint.unwrap_or(p.accent),
+            // One neutral tone for every entry; the selection highlight carries the state.
+            if selected { p.text } else { p.secondary },
         );
         let label = widgets::truncated(
             ui,
@@ -941,7 +920,7 @@ fn empty_state(ui: &mut egui::Ui, p: &Palette, nothing_at_all: bool) {
     let rect = ui.max_rect();
     let c = rect.center() - vec2(0.0, 30.0);
     icons::paint(
-            ui,
+        ui,
         Rect::from_center_size(c, vec2(54.0, 54.0)),
         Icon::Download,
         p.tertiary,

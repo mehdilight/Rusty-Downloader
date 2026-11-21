@@ -38,7 +38,7 @@ pub fn toolbar_button(
         p.tertiary.gamma_multiply(0.6)
     };
     icons::paint(
-            ui,
+        ui,
         Rect::from_center_size(rect.center(), vec2(16.0, 16.0)),
         icon,
         color,

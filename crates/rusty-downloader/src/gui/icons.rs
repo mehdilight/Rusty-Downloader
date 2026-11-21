@@ -30,7 +30,11 @@ macro_rules! svg {
     ($name:literal) => {
         ImageSource::Bytes {
             uri: std::borrow::Cow::Borrowed(concat!("bytes://mingcute/", $name, ".svg")),
-            bytes: egui::load::Bytes::Static(include_bytes!(concat!("../../assets/icons/mingcute/", $name, ".svg"))),
+            bytes: egui::load::Bytes::Static(include_bytes!(concat!(
+                "../../assets/icons/mingcute/",
+                $name,
+                ".svg"
+            ))),
         }
     };
 }
@@ -62,17 +66,26 @@ fn source(icon: Icon) -> ImageSource<'static> {
 /// Draws `icon` to fill `rect`, tinted with `color`.
 pub fn paint(ui: &Ui, rect: Rect, icon: Icon, color: Color32) {
     // Rasterized at the screen's pixel density, so the glyphs stay crisp on Retina displays.
-    egui::Image::new(source(icon)).tint(color).fit_to_exact_size(rect.size()).paint_at(ui, rect);
+    egui::Image::new(source(icon))
+        .tint(color)
+        .fit_to_exact_size(rect.size())
+        .paint_at(ui, rect);
 }
 
 /// The icon for a file by its extension.
 pub fn for_file(name: &str) -> Icon {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
-        "mp4" | "mkv" | "webm" | "avi" | "mov" | "m4v" | "flv" | "wmv" | "ts" | "m3u8" | "3gp" => Icon::Film,
+        "mp4" | "mkv" | "webm" | "avi" | "mov" | "m4v" | "flv" | "wmv" | "ts" | "m3u8" | "3gp" => {
+            Icon::Film
+        }
         "mp3" | "aac" | "wav" | "flac" | "m4a" | "ogg" | "opus" | "ac3" => Icon::Music,
         "zip" | "rar" | "7z" | "gz" | "tar" | "tgz" | "bz2" | "xz" | "zst" => Icon::Archive,
-        "exe" | "msi" | "msix" | "deb" | "rpm" | "pkg" | "appimage" | "apk" | "sh" | "iso" | "dmg" => Icon::App,
+        "exe" | "msi" | "msix" | "deb" | "rpm" | "pkg" | "appimage" | "apk" | "sh" | "iso"
+        | "dmg" => Icon::App,
         _ => Icon::Doc,
     }
 }
