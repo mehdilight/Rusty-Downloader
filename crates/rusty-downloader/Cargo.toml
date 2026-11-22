@@ -21,6 +21,7 @@ tracing-subscriber.workspace = true
 clap = { version = "4.5", features = ["derive"] }
 indicatif = "0.17"
 open = "5"
+url.workspace = true
 eframe = { version = "0.31.1", optional = true }
 egui_extras = { version = "0.31.1", optional = true, default-features = false, features = ["svg"] }
 rfd = { version = "0.15", optional = true, default-features = false, features = ["xdg-portal", "tokio"] }

@@ -8,44 +8,6 @@ use eframe::egui::{
 use super::icons::{self, Icon};
 use super::style::Palette;
 
-/// A borderless toolbar button: just the glyph, with a rounded highlight on hover.
-pub fn toolbar_button(
-    ui: &mut Ui,
-    p: &Palette,
-    icon: Icon,
-    tooltip: &str,
-    enabled: bool,
-) -> Response {
-    let (rect, response) = ui.allocate_exact_size(
-        vec2(32.0, 28.0),
-        if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
-    if enabled && (response.hovered() || response.is_pointer_button_down_on()) {
-        let fill = if response.is_pointer_button_down_on() {
-            p.sidebar_selection
-        } else {
-            p.field
-        };
-        ui.painter().rect_filled(rect, 6.0, fill);
-    }
-    let color = if enabled {
-        p.secondary
-    } else {
-        p.tertiary.gamma_multiply(0.6)
-    };
-    icons::paint(
-        ui,
-        Rect::from_center_size(rect.center(), vec2(16.0, 16.0)),
-        icon,
-        color,
-    );
-    response.on_hover_text(tooltip)
-}
-
 /// A filled accent button, the default action of a sheet.
 pub fn primary_button(ui: &mut Ui, p: &Palette, text: &str, enabled: bool) -> Response {
     let button = egui::Button::new(egui::RichText::new(text).color(if enabled {
@@ -100,48 +62,6 @@ pub fn progress_bar(ui: &mut Ui, p: &Palette, rect: Rect, fraction: Option<f64>,
             ui.ctx().request_repaint();
         }
     }
-}
-
-/// The segment map: each connection's range and how far it got.
-pub fn segment_map(
-    ui: &mut Ui,
-    p: &Palette,
-    rect: Rect,
-    total: u64,
-    segments: &[rdm_core::SegmentProgress],
-) {
-    let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, p.track);
-    if total == 0 {
-        return;
-    }
-    let x = |b: u64| rect.left() + rect.width() * (b as f64 / total as f64) as f32;
-    for s in segments {
-        let start = x(s.offset);
-        let done = x(s.offset + s.downloaded);
-        let color = if s.active {
-            p.accent
-        } else {
-            p.accent.gamma_multiply(0.55)
-        };
-        if done > start {
-            painter.rect_filled(
-                Rect::from_min_max(pos2(start, rect.top()), pos2(done, rect.bottom())),
-                0.0,
-                color,
-            );
-        }
-        painter.line_segment(
-            [pos2(start, rect.top()), pos2(start, rect.bottom())],
-            Stroke::new(1.0_f32, p.content),
-        );
-    }
-    painter.rect_stroke(
-        rect,
-        3.0,
-        Stroke::new(0.5_f32, p.separator),
-        StrokeKind::Inside,
-    );
 }
 
 /// A segmented control (`NSSegmentedControl`): the selected segment is a raised, lighter pill.
@@ -254,4 +174,237 @@ pub fn form_row(ui: &mut Ui, p: &Palette, label: &str, add: impl FnOnce(&mut Ui)
         );
         add(ui);
     });
+}
+
+/// A round toolbar button with its caption underneath, as in macOS 26 toolbars.
+pub fn glass_button(
+    ui: &mut Ui,
+    p: &Palette,
+    icon: Icon,
+    caption: &str,
+    enabled: bool,
+) -> Response {
+    let font = FontId::proportional(11.0);
+    let caption_w = ui.fonts(|f| {
+        f.layout_no_wrap(caption.to_string(), font.clone(), p.text)
+            .size()
+            .x
+    });
+    let width = caption_w.max(30.0) + 8.0;
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width, 46.0),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    let center = pos2(rect.center().x, rect.top() + 15.0);
+    let pressed = enabled && response.is_pointer_button_down_on();
+    let fill = if pressed {
+        p.control_hover
+    } else if enabled && response.hovered() {
+        p.control
+    } else {
+        p.glass
+    };
+    ui.painter()
+        .circle(center, 15.0, fill, Stroke::new(1.0_f32, p.glass_border));
+    let glyph = if enabled { p.text } else { p.tertiary };
+    icons::paint(
+        ui,
+        Rect::from_center_size(center, vec2(16.0, 16.0)),
+        icon,
+        glyph,
+    );
+    ui.painter().text(
+        pos2(rect.center().x, rect.bottom() - 6.0),
+        Align2::CENTER_CENTER,
+        caption,
+        font,
+        if enabled { p.secondary } else { p.tertiary },
+    );
+    response
+}
+
+/// The sidebar toggle: a capsule with the sidebar glyph and a chevron, captioned "View".
+pub fn view_button(ui: &mut Ui, p: &Palette) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(48.0, 46.0), Sense::click());
+    let capsule =
+        Rect::from_center_size(pos2(rect.center().x, rect.top() + 15.0), vec2(46.0, 30.0));
+    let fill = if response.hovered() {
+        p.control
+    } else {
+        p.glass
+    };
+    ui.painter().rect(
+        capsule,
+        15.0,
+        fill,
+        Stroke::new(1.0_f32, p.glass_border),
+        StrokeKind::Inside,
+    );
+    icons::paint(
+        ui,
+        Rect::from_center_size(
+            pos2(capsule.left() + 17.0, capsule.center().y),
+            vec2(16.0, 16.0),
+        ),
+        Icon::Sidebar,
+        p.text,
+    );
+    icons::paint(
+        ui,
+        Rect::from_center_size(
+            pos2(capsule.right() - 12.0, capsule.center().y),
+            vec2(11.0, 11.0),
+        ),
+        Icon::ChevronDown,
+        p.secondary,
+    );
+    ui.painter().text(
+        pos2(rect.center().x, rect.bottom() - 6.0),
+        Align2::CENTER_CENTER,
+        "View",
+        FontId::proportional(11.0),
+        p.secondary,
+    );
+    response.on_hover_text("Show or hide the sidebar")
+}
+
+/// A large value in an outlined box with a small upper-case caption under it.
+pub fn value_box(ui: &Ui, p: &Palette, right_top: egui::Pos2, value: &str, caption: &str) {
+    let value_galley =
+        ui.fonts(|f| f.layout_no_wrap(value.to_string(), FontId::proportional(18.0), p.text));
+    let caption = caption.to_uppercase();
+    let caption_galley =
+        ui.fonts(|f| f.layout_no_wrap(caption, FontId::proportional(9.5), p.secondary));
+    let w = value_galley.size().x.max(caption_galley.size().x) + 28.0;
+    let boxed = Rect::from_min_size(pos2(right_top.x - w, right_top.y), vec2(w, 32.0));
+    ui.painter().rect_stroke(
+        boxed,
+        4.0,
+        Stroke::new(1.0_f32, p.tertiary),
+        StrokeKind::Inside,
+    );
+    let vs = value_galley.size();
+    ui.painter()
+        .galley(boxed.center() - vs / 2.0, value_galley, p.text);
+    let cs = caption_galley.size();
+    ui.painter().galley(
+        pos2(boxed.center().x - cs.x / 2.0, boxed.bottom() + 4.0),
+        caption_galley,
+        p.secondary,
+    );
+}
+
+/// An outlined two-column table of `label: value` rows separated by hairlines.
+pub fn info_table(ui: &mut Ui, p: &Palette, left: &[(&str, String)], right: &[(&str, String)]) {
+    let rows = left.len().max(right.len());
+    let row_h = 25.0;
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), rows as f32 * row_h),
+        Sense::hover(),
+    );
+    let painter = ui.painter();
+    painter.rect_stroke(
+        rect,
+        4.0,
+        Stroke::new(1.0_f32, p.separator),
+        StrokeKind::Inside,
+    );
+    let mid = rect.center().x;
+    painter.vline(
+        mid,
+        rect.y_range().shrink(4.0),
+        Stroke::new(1.0_f32, p.separator),
+    );
+    let font = FontId::proportional(12.5);
+    for (col, items) in [left, right].into_iter().enumerate() {
+        let (x0, x1) = if col == 0 {
+            (rect.left() + 10.0, mid - 10.0)
+        } else {
+            (mid + 10.0, rect.right() - 10.0)
+        };
+        for (i, (label, value)) in items.iter().enumerate() {
+            let y = rect.top() + row_h * i as f32;
+            if i > 0 {
+                painter.hline(x0 - 4.0..=x1 + 4.0, y, Stroke::new(1.0_f32, p.separator));
+            }
+            let cy = y + row_h / 2.0;
+            let label_g = ui.fonts(|f| f.layout_no_wrap(format!("{label}:"), font.clone(), p.text));
+            let lw = label_g.size().x;
+            painter.galley(pos2(x0, cy - label_g.size().y / 2.0), label_g, p.text);
+            let value_g = truncated(
+                ui,
+                value,
+                font.clone(),
+                p.text,
+                (x1 - x0 - lw - 12.0).max(10.0),
+            );
+            painter.galley(
+                pos2(x1 - value_g.size().x, cy - value_g.size().y / 2.0),
+                value_g,
+                p.text,
+            );
+        }
+    }
+}
+
+/// A capsule bar in an outline, filled per `parts` (fraction, color), with a legend beneath:
+/// a dot, a bold label and a grey value per entry.
+pub fn usage_bar(
+    ui: &mut Ui,
+    p: &Palette,
+    parts: &[(f32, Color32)],
+    legend: &[(Color32, bool, &str, String)],
+) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 4.0, p.track);
+    let mut x = rect.left();
+    for (fraction, color) in parts {
+        let w = rect.width() * fraction.clamp(0.0, 1.0);
+        if w > 0.5 {
+            let r = Rect::from_min_size(pos2(x, rect.top()), vec2(w, rect.height()));
+            painter.rect_filled(r.intersect(rect), 4.0, *color);
+        }
+        x += w;
+    }
+    painter.rect_stroke(
+        rect,
+        4.0,
+        Stroke::new(1.0_f32, p.tertiary),
+        StrokeKind::Inside,
+    );
+    ui.add_space(6.0);
+    let (legend_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+    let col_w = legend_rect.width() / legend.len().max(1) as f32;
+    for (i, (color, filled, label, value)) in legend.iter().enumerate() {
+        let x = legend_rect.left() + col_w * i as f32;
+        let dot = Rect::from_center_size(pos2(x + 5.0, legend_rect.top() + 7.0), vec2(9.0, 9.0));
+        if *filled {
+            ui.painter().rect_filled(dot, 2.5, *color);
+        }
+        ui.painter().rect_stroke(
+            dot,
+            2.5,
+            Stroke::new(1.0_f32, p.secondary),
+            StrokeKind::Inside,
+        );
+        ui.painter().text(
+            pos2(x + 15.0, legend_rect.top() + 7.0),
+            Align2::LEFT_CENTER,
+            *label,
+            super::style::bold(12.5),
+            p.text,
+        );
+        ui.painter().text(
+            pos2(x + 15.0, legend_rect.top() + 24.0),
+            Align2::LEFT_CENTER,
+            value,
+            FontId::proportional(11.5),
+            p.secondary,
+        );
+    }
 }

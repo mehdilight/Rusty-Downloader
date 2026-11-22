@@ -24,6 +24,8 @@ pub enum Icon {
     App,
     Tag,
     Broom,
+    Sidebar,
+    ChevronDown,
 }
 
 macro_rules! svg {
@@ -60,6 +62,8 @@ fn source(icon: Icon) -> ImageSource<'static> {
         Icon::App => svg!("box"),
         Icon::Tag => svg!("tag"),
         Icon::Broom => svg!("broom"),
+        Icon::Sidebar => svg!("sidebar"),
+        Icon::ChevronDown => svg!("chevron_down"),
     }
 }
 

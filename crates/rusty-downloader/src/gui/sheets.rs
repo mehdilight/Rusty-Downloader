@@ -195,7 +195,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 }
 
 fn title(ui: &mut egui::Ui, p: &Palette, text: &str, subtitle: Option<&str>) {
-    ui.label(RichText::new(text).size(15.0).strong().color(p.text));
+    ui.label(
+        RichText::new(text)
+            .size(15.0)
+            .family(super::style::bold_family())
+            .color(p.text),
+    );
     if let Some(s) = subtitle {
         ui.label(RichText::new(s).size(11.5).color(p.secondary));
     }

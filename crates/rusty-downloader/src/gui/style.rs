@@ -8,23 +8,31 @@ use eframe::egui::{
     TextStyle,
 };
 
-/// The colors the views use, for the current appearance.
+/// The colors the views use, for the current appearance. Modelled on macOS 26: a floating
+/// sidebar panel, solid-blue selection, round "glass" toolbar buttons and hairline borders.
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
     pub dark: bool,
+    /// Behind everything, and the content area.
     pub window: Color32,
+    /// The floating sidebar panel.
     pub sidebar: Color32,
-    pub toolbar: Color32,
+    pub sidebar_border: Color32,
     pub content: Color32,
     pub row_alt: Color32,
+    /// Hairlines: under the toolbar, around tables and boxes.
     pub separator: Color32,
     pub text: Color32,
     pub secondary: Color32,
     pub tertiary: Color32,
     pub accent: Color32,
     pub accent_text: Color32,
-    pub selection: Color32,
+    /// Selected row or sidebar item: solid blue with white text.
+    pub highlight: Color32,
     pub sidebar_selection: Color32,
+    /// Round toolbar buttons.
+    pub glass: Color32,
+    pub glass_border: Color32,
     pub control: Color32,
     pub control_hover: Color32,
     pub field: Color32,
@@ -38,48 +46,52 @@ pub struct Palette {
 impl Palette {
     pub const LIGHT: Palette = Palette {
         dark: false,
-        window: Color32::from_rgb(0xEC, 0xEC, 0xEC),
-        sidebar: Color32::from_rgb(0xE8, 0xE6, 0xE9),
-        toolbar: Color32::from_rgb(0xF6, 0xF6, 0xF6),
-        content: Color32::WHITE,
-        row_alt: Color32::from_rgb(0xF4, 0xF5, 0xF5),
-        separator: Color32::from_rgb(0xD8, 0xD8, 0xDA),
+        window: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+        sidebar: Color32::from_rgb(0xF2, 0xF2, 0xF4),
+        sidebar_border: Color32::from_rgb(0xDE, 0xDE, 0xE1),
+        content: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+        row_alt: Color32::from_rgb(0xF5, 0xF5, 0xF7),
+        separator: Color32::from_rgb(0xE3, 0xE3, 0xE6),
         text: Color32::from_rgb(0x1D, 0x1D, 0x1F),
         secondary: Color32::from_rgb(0x6E, 0x6E, 0x73),
-        tertiary: Color32::from_rgb(0xA1, 0xA1, 0xA6),
+        tertiary: Color32::from_rgb(0xAE, 0xAE, 0xB2),
         accent: Color32::from_rgb(0x00, 0x7A, 0xFF),
         accent_text: Color32::WHITE,
-        selection: Color32::from_rgb(0xDC, 0xE9, 0xFC),
-        sidebar_selection: Color32::from_rgb(0xD4, 0xD3, 0xD7),
+        highlight: Color32::from_rgb(0x0A, 0x64, 0xF0),
+        sidebar_selection: Color32::from_rgb(0xE3, 0xE3, 0xE7),
+        glass: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+        glass_border: Color32::from_rgb(0xD9, 0xD9, 0xDD),
         control: Color32::WHITE,
         control_hover: Color32::from_rgb(0xF0, 0xF0, 0xF2),
-        field: Color32::from_rgb(0xE3, 0xE3, 0xE6),
-        track: Color32::from_rgb(0xE5, 0xE5, 0xEA),
+        field: Color32::from_rgb(0xEC, 0xEC, 0xEF),
+        track: Color32::from_rgb(0xE9, 0xE9, 0xEC),
         green: Color32::from_rgb(0x34, 0xC7, 0x59),
         red: Color32::from_rgb(0xFF, 0x3B, 0x30),
         orange: Color32::from_rgb(0xFF, 0x95, 0x00),
-        shadow: Color32::from_black_alpha(40),
+        shadow: Color32::from_black_alpha(30),
     };
 
     pub const DARK: Palette = Palette {
         dark: true,
-        window: Color32::from_rgb(0x1E, 0x1E, 0x1E),
-        sidebar: Color32::from_rgb(0x2B, 0x2A, 0x2D),
-        toolbar: Color32::from_rgb(0x2C, 0x2C, 0x2E),
-        content: Color32::from_rgb(0x1E, 0x1E, 0x1E),
-        row_alt: Color32::from_rgb(0x25, 0x25, 0x27),
-        separator: Color32::from_rgb(0x3A, 0x3A, 0x3C),
-        text: Color32::from_rgb(0xF5, 0xF5, 0xF7),
-        secondary: Color32::from_rgb(0x98, 0x98, 0x9D),
-        tertiary: Color32::from_rgb(0x63, 0x63, 0x66),
+        window: Color32::from_rgb(0x1E, 0x1F, 0x1F),
+        sidebar: Color32::from_rgb(0x1A, 0x1C, 0x1D),
+        sidebar_border: Color32::from_rgb(0x36, 0x38, 0x3A),
+        content: Color32::from_rgb(0x1E, 0x1F, 0x1F),
+        row_alt: Color32::from_rgb(0x24, 0x25, 0x26),
+        separator: Color32::from_rgb(0x32, 0x34, 0x34),
+        text: Color32::from_rgb(0xE8, 0xE8, 0xEA),
+        secondary: Color32::from_rgb(0x9A, 0x9B, 0x9E),
+        tertiary: Color32::from_rgb(0x5E, 0x60, 0x62),
         accent: Color32::from_rgb(0x0A, 0x84, 0xFF),
         accent_text: Color32::WHITE,
-        selection: Color32::from_rgb(0x1B, 0x3A, 0x63),
-        sidebar_selection: Color32::from_rgb(0x46, 0x45, 0x49),
-        control: Color32::from_rgb(0x48, 0x48, 0x4A),
-        control_hover: Color32::from_rgb(0x55, 0x55, 0x58),
-        field: Color32::from_rgb(0x3A, 0x3A, 0x3C),
-        track: Color32::from_rgb(0x3A, 0x3A, 0x3C),
+        highlight: Color32::from_rgb(0x00, 0x59, 0xD1),
+        sidebar_selection: Color32::from_rgb(0x2C, 0x2E, 0x30),
+        glass: Color32::from_rgb(0x26, 0x28, 0x28),
+        glass_border: Color32::from_rgb(0x3A, 0x3C, 0x3D),
+        control: Color32::from_rgb(0x34, 0x36, 0x37),
+        control_hover: Color32::from_rgb(0x40, 0x42, 0x44),
+        field: Color32::from_rgb(0x2A, 0x2C, 0x2D),
+        track: Color32::from_rgb(0x2A, 0x2C, 0x2C),
         green: Color32::from_rgb(0x30, 0xD1, 0x58),
         red: Color32::from_rgb(0xFF, 0x45, 0x3A),
         orange: Color32::from_rgb(0xFF, 0x9F, 0x0A),
@@ -199,7 +211,39 @@ const SYSTEM_FONTS: &[&str] = &[
     "/usr/share/fonts/noto/NotoSans-Regular.ttf",
 ];
 
-/// Uses the platform's UI font, keeping egui's fonts as fallbacks for symbols and other scripts.
+/// Candidates for the bold UI face, best first, as (path, index in a font collection). egui
+/// cannot pick a weight from a variable font such as SF Pro, so the bold face is a separate file.
+const BOLD_FONTS: &[(&str, u32)] = &[
+    // macOS: SF Pro when installed (Xcode, Apple's developer fonts), else Helvetica Neue Bold.
+    ("/Library/Fonts/SF-Pro-Text-Semibold.otf", 0),
+    ("/Library/Fonts/SF-Pro-Display-Bold.otf", 0),
+    ("/System/Library/Fonts/HelveticaNeue.ttc", 1),
+    // Windows
+    ("C:\\Windows\\Fonts\\segoeuisb.ttf", 0),
+    ("C:\\Windows\\Fonts\\segoeuib.ttf", 0),
+    // Linux
+    ("/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", 0),
+    ("/usr/share/fonts/truetype/inter/Inter-SemiBold.ttf", 0),
+    ("/usr/share/fonts/inter/Inter-SemiBold.otf", 0),
+    ("/usr/share/fonts/truetype/ubuntu/Ubuntu-M.ttf", 0),
+    ("/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf", 0),
+    ("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", 0),
+    ("/usr/share/fonts/noto/NotoSans-Bold.ttf", 0),
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 0),
+];
+
+/// The family of the bold face (falls back to the regular face when none is found).
+pub fn bold_family() -> FontFamily {
+    FontFamily::Name("bold".into())
+}
+
+/// A bold font of `size` points: titles, headings and legend labels.
+pub fn bold(size: f32) -> FontId {
+    FontId::new(size, bold_family())
+}
+
+/// Uses the platform's UI font, keeping egui's fonts as fallbacks for symbols and other scripts,
+/// and registers its bold face as the `bold` family.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     if let Some(bytes) = SYSTEM_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
@@ -212,6 +256,23 @@ pub fn install_fonts(ctx: &egui::Context) {
             .or_default()
             .insert(0, "system-ui".into());
     }
+    let mut bold_chain = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    if let Some((bytes, index)) = BOLD_FONTS
+        .iter()
+        .find_map(|(p, i)| std::fs::read(p).ok().map(|b| (b, *i)))
+    {
+        let mut data = FontData::from_owned(bytes);
+        data.index = index;
+        fonts
+            .font_data
+            .insert("system-ui-bold".into(), Arc::new(data));
+        bold_chain.insert(0, "system-ui-bold".into());
+    }
+    fonts.families.insert(bold_family(), bold_chain);
     ctx.set_fonts(fonts);
 }
 

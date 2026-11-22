@@ -10,9 +10,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use eframe::egui::{
-    self, pos2, vec2, Align2, Color32, FontId, Key, Margin, Rect, Sense, Stroke, StrokeKind,
-};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Key, Margin, Rect, Sense, Stroke};
 use rdm_core::util::{format_bytes, format_duration};
 use rdm_integration::{capture::MediaTracker, Capture, IntegrationServer};
 use rdm_manager::{DownloadManager, DownloadView, Paths, Settings, Status, Theme};
@@ -62,8 +60,8 @@ pub fn run(runtime: tokio::runtime::Runtime, urls: Vec<String>) -> anyhow::Resul
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Rusty Downloader")
         .with_app_id("rusty-downloader")
-        .with_inner_size([980.0, 620.0])
-        .with_min_inner_size([720.0, 420.0]);
+        .with_inner_size([1120.0, 760.0])
+        .with_min_inner_size([820.0, 560.0]);
     if IS_MAC {
         // Unified title bar: the traffic lights float over the sidebar, as in Finder or Mail.
         viewport = viewport
@@ -117,6 +115,7 @@ pub struct App {
     search: String,
     selected: Option<String>,
     sheet: Option<Sheet>,
+    show_sidebar: bool,
     /// Cached each frame.
     downloads: Vec<DownloadView>,
     settings: Settings,
@@ -164,6 +163,7 @@ impl App {
             search: String::new(),
             selected: None,
             sheet: None,
+            show_sidebar: true,
             downloads: Vec::new(),
             settings,
         };
@@ -305,84 +305,112 @@ impl App {
 
     // ----- sidebar -----
 
+    /// A floating source list, inset from the window edges, as in macOS 26.
     fn sidebar(&mut self, ctx: &egui::Context) {
         let p = self.palette;
         egui::SidePanel::left("sidebar")
-            .exact_width(212.0)
+            .exact_width(236.0)
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::new().fill(p.sidebar).inner_margin(Margin {
-                left: 10,
-                right: 10,
-                top: if IS_MAC { 44 } else { 14 },
-                bottom: 10,
+            .frame(egui::Frame::new().fill(p.window).inner_margin(Margin {
+                left: 7,
+                right: 0,
+                top: 7,
+                bottom: 7,
             }))
-            .show(ctx, |ui| {
-                let downloads = self.downloads.clone();
-                let count =
-                    |f: &dyn Fn(&DownloadView) -> bool| downloads.iter().filter(|d| f(d)).count();
-                let all = self.downloads.len();
-                let active = count(&|d| d.status.is_active());
-                let done = count(&|d| d.status == Status::Completed);
-                let unfinished = count(&|d| matches!(d.status, Status::Paused | Status::Failed));
-
-                section_header(ui, &p, "Downloads");
-                self.sidebar_item(ui, Icon::Tray, "All Downloads", Filter::All, all);
-                self.sidebar_item(ui, Icon::Download, "Downloading", Filter::Active, active);
-                self.sidebar_item(ui, Icon::Check, "Completed", Filter::Completed, done);
-                self.sidebar_item(
-                    ui,
-                    Icon::Clock,
-                    "Unfinished",
-                    Filter::Unfinished,
-                    unfinished,
-                );
-
-                ui.add_space(10.0);
-                section_header(ui, &p, "Categories");
-                let categories = self.settings.categories.clone();
-                for c in &categories {
-                    let n = count(&|d| d.category.as_deref() == Some(c.id.as_str()));
-                    self.sidebar_item(ui, Icon::Tag, &c.name, Filter::Category(c.id.clone()), n);
-                }
-
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    let videos = self.media.items().len();
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-                    let dot = if self.integration_on && self.settings.browser_integration {
-                        p.green
-                    } else {
-                        p.tertiary
-                    };
-                    ui.painter().circle_filled(
-                        pos2(rect.left() + 8.0, rect.top() + 10.0),
-                        3.5,
-                        dot,
-                    );
-                    ui.painter().text(
-                        pos2(rect.left() + 18.0, rect.top() + 10.0),
-                        Align2::LEFT_CENTER,
-                        if self.integration_on {
-                            "Browser integration"
-                        } else {
-                            "Browser integration off"
-                        },
-                        FontId::proportional(11.5),
-                        p.secondary,
-                    );
-                    ui.painter().text(
-                        pos2(rect.left() + 18.0, rect.top() + 25.0),
-                        Align2::LEFT_CENTER,
-                        format!(
-                            "{videos} media found · port {}",
-                            self.settings.integration_port
-                        ),
-                        FontId::proportional(10.5),
-                        p.tertiary,
-                    );
-                });
+            .show_animated(ctx, self.show_sidebar, |ui| {
+                egui::Frame::new()
+                    .fill(p.sidebar)
+                    .stroke(Stroke::new(1.0_f32, p.sidebar_border))
+                    .corner_radius(16)
+                    .inner_margin(Margin {
+                        left: 9,
+                        right: 9,
+                        top: if IS_MAC { 40 } else { 14 },
+                        bottom: 10,
+                    })
+                    .show(ui, |ui| {
+                        ui.set_min_size(ui.available_size());
+                        self.sidebar_contents(ui);
+                    });
             });
+    }
+
+    fn sidebar_contents(&mut self, ui: &mut egui::Ui) {
+        let p = self.palette;
+        let downloads = self.downloads.clone();
+        let count = |f: &dyn Fn(&DownloadView) -> bool| downloads.iter().filter(|d| f(d)).count();
+        let all = downloads.len();
+        let active = count(&|d| d.status.is_active());
+        let done = count(&|d| d.status == Status::Completed);
+        let unfinished = count(&|d| matches!(d.status, Status::Paused | Status::Failed));
+
+        section_header(ui, &p, "Downloads");
+        self.sidebar_item(ui, Icon::Tray, "All Downloads", Filter::All, all);
+        self.sidebar_item(ui, Icon::Download, "Downloading", Filter::Active, active);
+        self.sidebar_item(ui, Icon::Check, "Completed", Filter::Completed, done);
+        self.sidebar_item(
+            ui,
+            Icon::Clock,
+            "Unfinished",
+            Filter::Unfinished,
+            unfinished,
+        );
+
+        ui.add_space(12.0);
+        section_header(ui, &p, "Categories");
+        let categories = self.settings.categories.clone();
+        for c in &categories {
+            let n = count(&|d| d.category.as_deref() == Some(c.id.as_str()));
+            self.sidebar_item(ui, Icon::Tag, &c.name, Filter::Category(c.id.clone()), n);
+        }
+
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            let videos = self.media.items().len();
+            let running: Vec<&DownloadView> = downloads
+                .iter()
+                .filter(|d| d.status == Status::Downloading)
+                .collect();
+            let speed: f64 = running.iter().map(|d| d.speed).sum();
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+            let on = self.integration_on && self.settings.browser_integration;
+            ui.painter().circle_filled(
+                pos2(rect.left() + 9.0, rect.top() + 10.0),
+                3.5,
+                if on { p.green } else { p.tertiary },
+            );
+            ui.painter().text(
+                pos2(rect.left() + 19.0, rect.top() + 10.0),
+                Align2::LEFT_CENTER,
+                if on {
+                    "Browser connected"
+                } else {
+                    "Browser integration off"
+                },
+                FontId::proportional(11.5),
+                p.secondary,
+            );
+            let line2 = if running.is_empty() {
+                format!(
+                    "{videos} media found · port {}",
+                    self.settings.integration_port
+                )
+            } else {
+                format!(
+                    "{} active · {}/s",
+                    running.len(),
+                    format_bytes(speed as u64)
+                )
+            };
+            ui.painter().text(
+                pos2(rect.left() + 19.0, rect.top() + 26.0),
+                Align2::LEFT_CENTER,
+                line2,
+                FontId::proportional(10.5),
+                p.tertiary,
+            );
+        });
     }
 
     fn sidebar_item(
@@ -394,40 +422,43 @@ impl App {
         count: usize,
     ) {
         let p = self.palette;
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
         let selected = self.filter == filter;
         if selected {
-            ui.painter().rect_filled(rect, 6.0, p.sidebar_selection);
+            ui.painter().rect_filled(rect, 8.0, p.highlight);
         } else if resp.hovered() {
-            ui.painter()
-                .rect_filled(rect, 6.0, p.sidebar_selection.gamma_multiply(0.45));
+            ui.painter().rect_filled(rect, 8.0, p.sidebar_selection);
         }
+        let ink = if selected { p.accent_text } else { p.text };
         icons::paint(
             ui,
-            Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), vec2(14.0, 14.0)),
+            Rect::from_center_size(pos2(rect.left() + 17.0, rect.center().y), vec2(16.0, 16.0)),
             icon,
-            // One neutral tone for every entry; the selection highlight carries the state.
-            if selected { p.text } else { p.secondary },
+            ink,
         );
         let label = widgets::truncated(
             ui,
             label,
             FontId::proportional(13.0),
-            p.text,
-            rect.width() - 70.0,
+            ink,
+            rect.width() - 76.0,
         );
         ui.painter().galley(
-            pos2(rect.left() + 32.0, rect.center().y - label.size().y / 2.0),
+            pos2(rect.left() + 35.0, rect.center().y - label.size().y / 2.0),
             label,
-            p.text,
+            ink,
         );
         if count > 0 {
             ui.painter().text(
-                pos2(rect.right() - 8.0, rect.center().y),
+                pos2(rect.right() - 10.0, rect.center().y),
                 Align2::RIGHT_CENTER,
                 count.to_string(),
                 FontId::proportional(11.5),
-                p.secondary,
+                if selected {
+                    p.accent_text.gamma_multiply(0.8)
+                } else {
+                    p.secondary
+                },
             );
         }
         if resp.clicked() {
@@ -440,17 +471,18 @@ impl App {
     fn toolbar(&mut self, ctx: &egui::Context) {
         let p = self.palette;
         egui::TopBottomPanel::top("toolbar")
-            .exact_height(52.0)
+            .exact_height(64.0)
             .show_separator_line(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(p.toolbar)
-                    .inner_margin(Margin::symmetric(14, 0)),
-            )
+            .frame(egui::Frame::new().fill(p.window).inner_margin(Margin {
+                left: 12,
+                right: 14,
+                top: 8,
+                bottom: 0,
+            }))
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
                 ui.painter().hline(
-                    rect.x_range().expand(14.0),
+                    egui::Rangef::new(rect.left() - 12.0, rect.right() + 14.0),
                     rect.bottom(),
                     Stroke::new(1.0_f32, p.separator),
                 );
@@ -464,33 +496,40 @@ impl App {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
                 }
 
-                ui.horizontal_centered(|ui| {
-                    let (title, subtitle) = self.title();
-                    ui.vertical(|ui| {
-                        ui.add_space(9.0);
-                        ui.label(egui::RichText::new(title).strong().size(15.0).color(p.text));
-                        ui.label(egui::RichText::new(subtitle).size(11.0).color(p.secondary));
-                    });
+                ui.horizontal_top(|ui| {
+                    if IS_MAC && !self.show_sidebar {
+                        // Room for the traffic lights when the sidebar no longer holds them.
+                        ui.add_space(72.0);
+                    }
+                    if widgets::view_button(ui, &p).clicked() {
+                        self.show_sidebar = !self.show_sidebar;
+                    }
+                    ui.add_space(6.0);
+                    let (title_rect, _) = ui.allocate_exact_size(vec2(220.0, 30.0), Sense::hover());
+                    let title =
+                        widgets::truncated(ui, &self.title(), style::bold(15.5), p.text, 220.0);
+                    ui.painter().galley(
+                        pos2(
+                            title_rect.left(),
+                            title_rect.center().y - title.size().y / 2.0 - 0.5,
+                        ),
+                        title,
+                        p.text,
+                    );
 
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        widgets::search_field(ui, &p, &mut self.search, 180.0);
-                        ui.add_space(6.0);
-                        if widgets::toolbar_button(ui, &p, Icon::Gear, "Settings (⌘,)", true)
-                            .clicked()
-                        {
-                            self.sheet = Some(Sheet::settings(self.settings.clone()));
-                        }
-                        separator_v(ui, &p);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
                         let sel = self.selected_view().cloned();
                         let has = sel.is_some();
-                        if widgets::toolbar_button(ui, &p, Icon::Folder, "Show in folder", has)
-                            .clicked()
-                        {
+                        if widgets::glass_button(ui, &p, Icon::Gear, "Settings", true).clicked() {
+                            self.sheet = Some(Sheet::settings(self.settings.clone()));
+                        }
+                        if widgets::glass_button(ui, &p, Icon::Folder, "Show", has).clicked() {
                             if let Some(d) = &sel {
                                 reveal(d);
                             }
                         }
-                        if widgets::toolbar_button(ui, &p, Icon::Trash, "Remove", has).clicked() {
+                        if widgets::glass_button(ui, &p, Icon::Trash, "Remove", has).clicked() {
                             if let Some(d) = &sel {
                                 self.sheet = Some(Sheet::confirm_delete(d.id.clone()));
                             }
@@ -499,44 +538,39 @@ impl App {
                         let can_resume = sel
                             .as_ref()
                             .is_some_and(|d| matches!(d.status, Status::Paused | Status::Failed));
-                        if widgets::toolbar_button(ui, &p, Icon::Pause, "Pause", can_pause)
-                            .clicked()
+                        if widgets::glass_button(ui, &p, Icon::Pause, "Pause", can_pause).clicked()
                         {
                             if let Some(d) = &sel {
                                 let _ = self.manager.pause(&d.id);
                             }
                         }
-                        if widgets::toolbar_button(ui, &p, Icon::Play, "Resume", can_resume)
-                            .clicked()
+                        if widgets::glass_button(ui, &p, Icon::Play, "Resume", can_resume).clicked()
                         {
                             if let Some(d) = &sel {
                                 let _ = self.manager.resume(&d.id);
                             }
                         }
-                        if self.filter == Filter::Completed
-                            && widgets::toolbar_button(
-                                ui,
-                                &p,
-                                Icon::Broom,
-                                "Clear completed",
-                                self.downloads.iter().any(|d| d.status == Status::Completed),
-                            )
-                            .clicked()
-                        {
-                            self.manager.clear_completed();
+                        if self.filter == Filter::Completed {
+                            let any = self.downloads.iter().any(|d| d.status == Status::Completed);
+                            if widgets::glass_button(ui, &p, Icon::Broom, "Clear", any).clicked() {
+                                self.manager.clear_completed();
+                            }
                         }
-                        if widgets::toolbar_button(ui, &p, Icon::Plus, "New download (⌘N)", true)
-                            .clicked()
-                        {
+                        if widgets::glass_button(ui, &p, Icon::Plus, "New", true).clicked() {
                             self.open_add_sheet(ctx);
                         }
+                        ui.add_space(10.0);
+                        ui.vertical(|ui| {
+                            ui.add_space(2.0);
+                            widgets::search_field(ui, &p, &mut self.search, 170.0);
+                        });
                     });
                 });
             });
     }
 
-    fn title(&self) -> (String, String) {
-        let title = match &self.filter {
+    fn title(&self) -> String {
+        match &self.filter {
             Filter::All => "All Downloads".to_string(),
             Filter::Active => "Downloading".to_string(),
             Filter::Completed => "Completed".to_string(),
@@ -548,113 +582,207 @@ impl App {
                 .find(|c| &c.id == id)
                 .map(|c| c.name.clone())
                 .unwrap_or_default(),
-        };
-        let running: Vec<&DownloadView> = self
-            .downloads
-            .iter()
-            .filter(|d| d.status == Status::Downloading)
-            .collect();
-        let speed: f64 = running.iter().map(|d| d.speed).sum();
-        let subtitle = if running.is_empty() {
-            format!(
-                "{} item{}",
-                self.visible().len(),
-                if self.visible().len() == 1 { "" } else { "s" }
-            )
-        } else {
-            format!(
-                "{} active · {}/s",
-                running.len(),
-                format_bytes(speed as u64)
-            )
-        };
-        (title, subtitle)
+        }
     }
 
-    // ----- inspector -----
+    // ----- details -----
 
-    fn inspector(&mut self, ctx: &egui::Context) {
+    /// The selected download in detail: a large header with its size in an outlined box, a
+    /// capsule bar of what is done, and an outlined table of facts.
+    fn details(&mut self, ctx: &egui::Context) {
         let Some(d) = self.selected_view().cloned() else {
             return;
         };
         let p = self.palette;
-        egui::TopBottomPanel::bottom("inspector")
-            .exact_height(150.0)
+        egui::TopBottomPanel::bottom("details")
+            .exact_height(304.0)
             .show_separator_line(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(p.toolbar)
-                    .inner_margin(Margin::symmetric(18, 12)),
-            )
+            .frame(egui::Frame::new().fill(p.window).inner_margin(Margin {
+                left: 26,
+                right: 26,
+                top: 18,
+                bottom: 18,
+            }))
             .show(ctx, |ui| {
-                let rect = ui.max_rect();
+                let full = ui.max_rect();
                 ui.painter().hline(
-                    rect.x_range().expand(18.0),
-                    rect.top() - 12.0,
+                    full.x_range().expand(26.0),
+                    full.top() - 18.0,
                     Stroke::new(1.0_f32, p.separator),
                 );
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&d.file_name).strong().color(p.text));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(status_text(&d))
-                                .size(11.5)
-                                .color(status_color(&p, &d)),
-                        );
-                    });
-                });
-                ui.add_space(4.0);
-                egui::Grid::new("inspector-grid")
-                    .num_columns(2)
-                    .spacing([12.0, 3.0])
-                    .show(ui, |ui| {
-                        let key = |ui: &mut egui::Ui, k: &str| {
-                            ui.label(egui::RichText::new(k).size(11.5).color(p.secondary))
-                        };
-                        let val = |ui: &mut egui::Ui, v: String| {
-                            let g = widgets::truncated(
-                                ui,
-                                &v,
-                                FontId::proportional(11.5),
-                                p.text,
-                                ui.available_width() - 10.0,
-                            );
-                            ui.label(egui::WidgetText::from(g)).on_hover_text(v);
-                        };
-                        key(ui, "Source");
-                        val(ui, d.url.clone());
-                        ui.end_row();
-                        key(ui, "Where");
-                        val(
-                            ui,
-                            d.path
-                                .clone()
-                                .unwrap_or_else(|| d.folder.clone())
-                                .display()
-                                .to_string(),
-                        );
-                        ui.end_row();
-                        key(ui, "Size");
-                        val(
-                            ui,
-                            match d.total {
-                                Some(t) => format!(
-                                    "{} of {}{}",
-                                    format_bytes(d.downloaded),
-                                    format_bytes(t),
-                                    if d.resumable { "  ·  resumable" } else { "" }
-                                ),
-                                None => format_bytes(d.downloaded),
+
+                // Header
+                let (head, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 58.0), Sense::hover());
+                let tile = Rect::from_min_size(head.min, vec2(52.0, 52.0));
+                ui.painter().rect_filled(tile, 12.0, p.field);
+                let glyph = if d.status == Status::Failed {
+                    Icon::Warning
+                } else {
+                    icons::for_file(&d.file_name)
+                };
+                icons::paint(
+                    ui,
+                    tile.shrink(13.0),
+                    glyph,
+                    if d.status == Status::Failed {
+                        p.red
+                    } else {
+                        p.secondary
+                    },
+                );
+
+                let size_text = d
+                    .total
+                    .map(format_bytes)
+                    .unwrap_or_else(|| format_bytes(d.downloaded));
+                let caption = match (d.status, d.total) {
+                    (Status::Completed, _) => "file size".to_string(),
+                    (_, Some(_)) => format!("{} downloaded", format_bytes(d.downloaded)),
+                    (_, None) => "downloaded so far".to_string(),
+                };
+                widgets::value_box(
+                    ui,
+                    &p,
+                    pos2(head.right(), head.top() + 6.0),
+                    &size_text,
+                    &caption,
+                );
+
+                let text_x = tile.right() + 16.0;
+                let max_w = head.right() - 150.0 - text_x;
+                let name = widgets::truncated(ui, &d.file_name, style::bold(21.0), p.text, max_w);
+                ui.painter()
+                    .galley(pos2(text_x, head.top() - 2.0), name, p.text);
+                let host = url::Url::parse(&d.url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_string))
+                    .unwrap_or_default();
+                let kind = match d.kind {
+                    rdm_manager::DownloadKind::Hls { .. } => "HLS stream",
+                    rdm_manager::DownloadKind::Http => {
+                        if d.resumable {
+                            "HTTP · resumable"
+                        } else {
+                            "HTTP"
+                        }
+                    }
+                };
+                ui.painter().text(
+                    pos2(text_x, head.top() + 32.0),
+                    Align2::LEFT_CENTER,
+                    format!("{} • {kind}", status_text(&d)),
+                    FontId::proportional(13.0),
+                    status_color(&p, &d),
+                );
+                ui.painter().text(
+                    pos2(text_x, head.top() + 49.0),
+                    Align2::LEFT_CENTER,
+                    host,
+                    FontId::proportional(11.5),
+                    p.secondary,
+                );
+
+                ui.add_space(18.0);
+
+                // Capsule bar
+                let total = d.total.unwrap_or(0);
+                let done_fraction = d.fraction().unwrap_or(0.0) as f32;
+                let remaining = total.saturating_sub(d.downloaded);
+                let bar_color = if d.status == Status::Failed {
+                    p.red
+                } else {
+                    p.highlight
+                };
+                widgets::usage_bar(
+                    ui,
+                    &p,
+                    &[(done_fraction, bar_color)],
+                    &[
+                        (
+                            bar_color,
+                            true,
+                            "Downloaded",
+                            format_bytes(if d.status == Status::Completed {
+                                total.max(d.downloaded)
+                            } else {
+                                d.downloaded
+                            }),
+                        ),
+                        (
+                            p.track,
+                            false,
+                            "Remaining",
+                            if d.status == Status::Completed {
+                                "—".into()
+                            } else if total > 0 {
+                                format_bytes(remaining)
+                            } else {
+                                "Unknown".into()
                             },
-                        );
-                        ui.end_row();
-                    });
-                if let (Some(total), false) = (d.total, d.segments.is_empty()) {
-                    ui.add_space(6.0);
-                    let (r, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
-                    widgets::segment_map(ui, &p, r, total, &d.segments);
-                }
+                        ),
+                        (
+                            p.secondary,
+                            false,
+                            "Speed",
+                            if d.speed > 0.0 {
+                                format!("{}/s", format_bytes(d.speed as u64))
+                            } else {
+                                "—".into()
+                            },
+                        ),
+                    ],
+                );
+                ui.add_space(12.0);
+
+                // Table
+                let saved = d
+                    .path
+                    .clone()
+                    .unwrap_or_else(|| d.folder.clone())
+                    .display()
+                    .to_string();
+                let added = ago(d.added_at);
+                let left = [
+                    ("Source", d.url.clone()),
+                    ("Saved to", saved),
+                    (
+                        "Size",
+                        d.total
+                            .map(format_bytes)
+                            .unwrap_or_else(|| "Unknown".into()),
+                    ),
+                    ("Added", added),
+                ];
+                let right = [
+                    ("Status", status_text(&d)),
+                    (
+                        "Connections",
+                        if d.connections > 0 {
+                            d.connections.to_string()
+                        } else {
+                            "—".into()
+                        },
+                    ),
+                    (
+                        "Time left",
+                        d.eta.map(format_duration).unwrap_or_else(|| "—".into()),
+                    ),
+                    (
+                        "Category",
+                        d.category
+                            .clone()
+                            .and_then(|id| {
+                                self.settings
+                                    .categories
+                                    .iter()
+                                    .find(|c| c.id == id)
+                                    .map(|c| c.name.clone())
+                            })
+                            .unwrap_or_else(|| "None".into()),
+                    ),
+                ];
+                widgets::info_table(ui, &p, &left, &right);
             });
     }
 
@@ -663,120 +791,133 @@ impl App {
     fn list(&mut self, ctx: &egui::Context) {
         let p = self.palette;
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(p.content))
+            .frame(egui::Frame::new().fill(p.window).inner_margin(Margin {
+                left: 10,
+                right: 10,
+                top: 6,
+                bottom: 0,
+            }))
             .show(ctx, |ui| {
                 let visible: Vec<DownloadView> = self.visible().into_iter().cloned().collect();
                 if visible.is_empty() {
                     empty_state(ui, &p, self.downloads.is_empty());
                     return;
                 }
-                // A click on empty space clears the selection. Registered first, so the rows on top of
-                // it get their own clicks.
-                if ui
-                    .interact(ui.max_rect(), ui.id().with("bg"), Sense::click())
-                    .clicked()
-                {
-                    self.selected = None;
-                }
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.add_space(6.0);
-                        for (i, d) in visible.iter().enumerate() {
-                            self.row(ui, i, d);
+                        ui.add_space(4.0);
+                        for d in &visible {
+                            self.row(ui, d);
                         }
                         ui.add_space(6.0);
                     });
             });
     }
 
-    fn row(&mut self, ui: &mut egui::Ui, index: usize, d: &DownloadView) {
+    fn row(&mut self, ui: &mut egui::Ui, d: &DownloadView) {
         let p = self.palette;
         let width = ui.available_width();
-        let (outer, resp) = ui.allocate_exact_size(vec2(width, 60.0), Sense::click());
-        let rect = outer.shrink2(vec2(8.0, 1.0));
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, 52.0), Sense::click());
         let selected = self.selected.as_deref() == Some(d.id.as_str());
-        let painter = ui.painter();
         if selected {
-            painter.rect_filled(rect, 8.0, p.selection);
-        } else if index % 2 == 1 {
-            painter.rect_filled(rect, 8.0, p.row_alt);
+            ui.painter().rect_filled(rect, 9.0, p.highlight);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(rect, 9.0, p.row_alt);
         }
-        if resp.hovered() && !selected {
-            painter.rect_stroke(
-                rect,
-                8.0,
-                Stroke::new(1.0_f32, p.separator),
-                StrokeKind::Inside,
-            );
-        }
-
-        // File-type tile.
-        let tile =
-            Rect::from_center_size(pos2(rect.left() + 30.0, rect.center().y), vec2(34.0, 34.0));
-        // One neutral tile for every file type, like Finder's list view; only a failure is
-        // colored, because it is a status the user has to act on.
-        painter.rect_filled(tile, 8.0, p.field);
-        let (glyph, tint) = if d.status == Status::Failed {
-            (Icon::Warning, p.red)
+        let ink = if selected { p.accent_text } else { p.text };
+        let soft = if selected {
+            p.accent_text.gamma_multiply(0.75)
         } else {
-            (icons::for_file(&d.file_name), p.secondary)
+            p.secondary
         };
-        icons::paint(ui, tile.shrink(9.0), glyph, tint);
+
+        // File-type glyph, monochrome; only a failure is colored.
+        let tile =
+            Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(32.0, 32.0));
+        ui.painter().rect_filled(
+            tile,
+            8.0,
+            if selected {
+                p.accent_text.gamma_multiply(0.18)
+            } else {
+                p.field
+            },
+        );
+        let (glyph, tint) = if d.status == Status::Failed && !selected {
+            (Icon::Warning, p.red)
+        } else if d.status == Status::Failed {
+            (Icon::Warning, ink)
+        } else {
+            (
+                icons::for_file(&d.file_name),
+                if selected { ink } else { p.secondary },
+            )
+        };
+        icons::paint(ui, tile.shrink(8.0), glyph, tint);
 
         let text_left = tile.right() + 12.0;
-        let actions_w = 70.0;
+        let actions_w = 66.0;
         let text_w = rect.right() - actions_w - text_left;
-        let name = widgets::truncated(ui, &d.file_name, FontId::proportional(13.0), p.text, text_w);
-        painter.galley(pos2(text_left, rect.top() + 9.0), name, p.text);
+        let name = widgets::truncated(ui, &d.file_name, FontId::proportional(13.0), ink, text_w);
+        ui.painter()
+            .galley(pos2(text_left, rect.top() + 8.0), name, ink);
 
         let bar = Rect::from_min_size(
-            pos2(text_left, rect.top() + 30.0),
-            vec2(text_w.max(10.0), 5.0),
+            pos2(text_left, rect.top() + 27.0),
+            vec2(text_w.max(10.0), 4.0),
         );
-        // Only a running download with no known size gets the indeterminate bar.
         let known = d.fraction().or(Some(0.0));
+        let (bar_fill, track) = if selected {
+            (p.accent_text, p.accent_text.gamma_multiply(0.25))
+        } else {
+            (p.highlight, p.track)
+        };
+        let draw = |ui: &mut egui::Ui, fraction: Option<f64>, color: Color32| {
+            let mut pal = p;
+            pal.track = track;
+            widgets::progress_bar(ui, &pal, bar, fraction, color);
+        };
         match d.status {
             Status::Completed => {}
-            Status::Downloading if d.assembling => {
-                widgets::progress_bar(ui, &p, bar, None, p.accent)
-            }
-            Status::Downloading => widgets::progress_bar(ui, &p, bar, d.fraction(), p.accent),
-            Status::Failed => widgets::progress_bar(ui, &p, bar, known, p.red),
-            _ => widgets::progress_bar(ui, &p, bar, known, p.tertiary),
+            Status::Downloading if d.assembling => draw(ui, None, bar_fill),
+            Status::Downloading => draw(ui, d.fraction(), bar_fill),
+            Status::Failed => draw(ui, known, if selected { bar_fill } else { p.red }),
+            _ => draw(ui, known, if selected { bar_fill } else { p.tertiary }),
         }
         let detail_y = if d.status == Status::Completed {
-            rect.top() + 34.0
+            rect.top() + 33.0
         } else {
-            rect.top() + 46.0
+            rect.top() + 42.0
         };
+        let detail_color = if selected { soft } else { status_color(&p, d) };
         let detail = widgets::truncated(
             ui,
             &detail_text(d),
             FontId::proportional(11.0),
-            status_color(&p, d),
+            detail_color,
             text_w,
         );
         ui.painter().galley(
             pos2(text_left, detail_y - detail.size().y / 2.0),
             detail,
-            p.secondary,
+            detail_color,
         );
 
         // Inline actions, like Safari's downloads list.
         let a1 =
-            Rect::from_center_size(pos2(rect.right() - 50.0, rect.center().y), vec2(24.0, 24.0));
+            Rect::from_center_size(pos2(rect.right() - 46.0, rect.center().y), vec2(24.0, 24.0));
         let a2 =
-            Rect::from_center_size(pos2(rect.right() - 20.0, rect.center().y), vec2(24.0, 24.0));
+            Rect::from_center_size(pos2(rect.right() - 18.0, rect.center().y), vec2(24.0, 24.0));
         let (icon, action) = match d.status {
             Status::Downloading | Status::Queued => (Icon::Pause, RowAction::Pause),
             Status::Paused | Status::Failed => (Icon::Play, RowAction::Resume),
             Status::Completed => (Icon::Search, RowAction::Reveal),
         };
-        if self.round_action(ui, a1, icon, &d.id, "a1") {
+        if self.round_action(ui, a1, icon, &d.id, "a1", selected) {
             self.do_action(action, d);
         }
-        if self.round_action(ui, a2, Icon::Trash, &d.id, "a2") {
+        if self.round_action(ui, a2, Icon::Trash, &d.id, "a2", selected) {
             self.sheet = Some(Sheet::confirm_delete(d.id.clone()));
         }
 
@@ -829,22 +970,19 @@ impl App {
         icon: Icon,
         id: &str,
         salt: &str,
+        on_highlight: bool,
     ) -> bool {
         let p = self.palette;
         let resp = ui.interact(rect, ui.id().with((id, salt)), Sense::click());
-        let fill = if resp.hovered() { p.accent } else { p.field };
+        let (fill, ink) = match (on_highlight, resp.hovered()) {
+            (true, true) => (p.accent_text, p.highlight),
+            (true, false) => (p.accent_text.gamma_multiply(0.2), p.accent_text),
+            (false, true) => (p.control_hover, p.text),
+            (false, false) => (p.field, p.secondary),
+        };
         ui.painter()
             .circle_filled(rect.center(), rect.width() / 2.0, fill);
-        icons::paint(
-            ui,
-            rect.shrink(7.0),
-            icon,
-            if resp.hovered() {
-                p.accent_text
-            } else {
-                p.secondary
-            },
-        );
+        icons::paint(ui, rect.shrink(7.0), icon, ink);
         resp.clicked()
     }
 
@@ -875,10 +1013,15 @@ impl eframe::App for App {
         self.downloads = self.manager.list();
         self.handle_captures(ctx);
         self.handle_keys(ctx);
+        // Something is always shown in detail, as in Finder or Disk Utility.
+        let visible: Vec<String> = self.visible().iter().map(|d| d.id.clone()).collect();
+        if self.selected.as_ref().is_none_or(|s| !visible.contains(s)) {
+            self.selected = visible.first().cloned();
+        }
 
         self.sidebar(ctx);
         self.toolbar(ctx);
-        self.inspector(ctx);
+        self.details(ctx);
         self.list(ctx);
         sheets::show(self, ctx);
 
@@ -901,18 +1044,12 @@ fn section_header(ui: &mut egui::Ui, p: &Palette, text: &str) {
         ui.add_space(8.0);
         ui.label(
             egui::RichText::new(text)
-                .size(11.0)
-                .strong()
-                .color(p.tertiary),
+                .size(11.5)
+                .family(style::bold_family())
+                .color(p.secondary),
         );
     });
     ui.add_space(1.0);
-}
-
-fn separator_v(ui: &mut egui::Ui, p: &Palette) {
-    let (r, _) = ui.allocate_exact_size(vec2(9.0, 22.0), Sense::hover());
-    ui.painter()
-        .vline(r.center().x, r.y_range(), Stroke::new(1.0_f32, p.separator));
 }
 
 fn empty_state(ui: &mut egui::Ui, p: &Palette, nothing_at_all: bool) {
